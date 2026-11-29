@@ -33,7 +33,7 @@
 
   /* ---------- Slots ---------- */
   function slotHtml(s) {
-    const p = sel[s.id] ? by[sel[s.id]] : null, cat = PCS.catById[s.id];
+    const p = sel[s.id] ? by[sel[s.id]] : null, cat = PCS.catById[s.id] || { icon: s.id };
     return `
       <div class="slot" data-slot="${s.id}" data-state="${p ? 'filled' : 'empty'}">
         <div class="slot__ico">${icon(cat.icon, 28)}</div>

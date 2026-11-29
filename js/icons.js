@@ -89,9 +89,13 @@
   };
 
   PCS.icon = function (name, size, cls) {
-    var body = PCS.icons[name] || '';
     size = size || 20;
     var rem = (size / 16) + 'rem';
+    var raw = String(name || '');
+    if (raw && !PCS.icons[raw] && /[^\x00-\x7F]/.test(raw)) {
+      return '<span class="ico ico--emoji' + (cls ? ' ' + cls : '') + '" style="--ico-s:' + rem + ';width:' + rem + ';height:' + rem + ';font-size:' + rem + ';line-height:1;display:inline-flex;align-items:center;justify-content:center" aria-hidden="true">' + escAttr(raw) + '</span>';
+    }
+    var body = PCS.icons[raw] || (raw ? PCS.icons.tag : '') || '';
     return '<svg class="ico' + (cls ? ' ' + cls : '') + '" width="' + size + '" height="' + size +
       '" style="--ico-s:' + rem + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
       body + '</svg>';

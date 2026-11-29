@@ -26,8 +26,14 @@ import {
 } from '../config/firebase';
 import { clearCatalogCache, clearSiteDataCache } from './api';
 import {
+  BUILTIN_OTHER_SLUG,
   CatalogItem,
+  CategoryItem,
+  DEFAULT_CATEGORIES,
+  chunkArray,
   normalizeCatalogItem,
+  normalizeCategoryItem,
+  prepareCategoryPayload,
   prepareFirestorePayload,
 } from './catalogHelpers';
 import { SEED_BUILDER_PARTS, SEED_STOREFRONT_PRODUCTS } from './seedCatalog';
@@ -600,6 +606,277 @@ export async function deleteBanner(id: string): Promise<void> {
   }
 }
 
+/* ---------- Categories & Subcategories CRUD & Migrations ---------- */
+export async function fetchAllCategories(): Promise<CategoryItem[]> {
+  try {
+    const snap = await getDocs(collection(db, 'categories'));
+    if (!snap || snap.empty) {
+      return [];
+    }
+    return snap.docs
+      .map((d, idx) => normalizeCategoryItem({ ...(d.data() || {}), id: d.id }, idx))
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'categories');
+  }
+}
+
+export async function saveCategory(
+  category: CategoryItem,
+  existingCreatedAt?: unknown
+): Promise<void> {
+  const clean = normalizeCategoryItem(category, category.order);
+  const path = `categories/${clean.id}`;
+  const ref = doc(db, 'categories', clean.id);
+  const payload = prepareCategoryPayload(clean);
+
+  try {
+    let createdAtToKeep = existingCreatedAt;
+    let isUpdate = Boolean(existingCreatedAt);
+
+    if (!isUpdate) {
+      const current = await getDoc(ref);
+      if (current.exists()) {
+        isUpdate = true;
+        createdAtToKeep = current.data()?.createdAt;
+      }
+    }
+
+    if (isUpdate) {
+      await setDoc(ref, {
+        ...payload,
+        ...(createdAtToKeep ? { createdAt: createdAtToKeep } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveCategoriesBatch(
+  items: CategoryItem[],
+  existingMap?: Map<string, CategoryItem>
+): Promise<{ created: number; updated: number }> {
+  if (!items.length) return { created: 0, updated: 0 };
+  let created = 0;
+  let updated = 0;
+
+  try {
+    for (const chunk of chunkArray(items, 400)) {
+      const batch = writeBatch(db);
+      chunk.forEach((raw) => {
+        const clean = normalizeCategoryItem(raw, raw.order);
+        const ref = doc(db, 'categories', clean.id);
+        const payload = prepareCategoryPayload(clean);
+        const existing = existingMap?.get(clean.id);
+        if (existing) {
+          updated += 1;
+          batch.set(ref, {
+            ...payload,
+            ...(existing.createdAt ? { createdAt: existing.createdAt } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          created += 1;
+          batch.set(ref, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+      await batch.commit();
+    }
+    clearSiteDataCache();
+    return { created, updated };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'categories');
+  }
+}
+
+export async function toggleCategoryVisibility(id: string, visible: boolean): Promise<void> {
+  if (id === BUILTIN_OTHER_SLUG) {
+    throw new Error('The built-in "Other" category cannot be hidden.');
+  }
+  try {
+    await updateDoc(doc(db, 'categories', id), {
+      visible,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `categories/${id}`);
+  }
+}
+
+export async function renameCategory(id: string, name: string): Promise<void> {
+  const cleanName = String(name || '').trim().slice(0, 60);
+  if (!cleanName) throw new Error('Category name is required.');
+  try {
+    await updateDoc(doc(db, 'categories', id), {
+      name: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `categories/${id}`);
+  }
+}
+
+export async function reorderCategoriesBatch(orderedSiblings: CategoryItem[]): Promise<void> {
+  if (!orderedSiblings.length) return;
+  try {
+    for (const chunk of chunkArray(orderedSiblings, 400)) {
+      const batch = writeBatch(db);
+      chunk.forEach((cat) => {
+        batch.update(doc(db, 'categories', cat.id), {
+          order: cat.order,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+    }
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, 'categories');
+  }
+}
+
+export async function deleteSubcategoryWithMigration(
+  subcat: CategoryItem,
+  products: CatalogItem[],
+  builderParts: CatalogItem[]
+): Promise<{ updatedProducts: number; updatedParts: number }> {
+  if (!subcat.parentId) {
+    throw new Error('Expected a subcategory.');
+  }
+
+  const affectedProducts = products.filter(
+    (p) => p.cat === subcat.parentId && p.subcategory === subcat.slug
+  );
+  const affectedParts = builderParts.filter(
+    (p) => p.cat === subcat.parentId && p.subcategory === subcat.slug
+  );
+
+  type BatchOp =
+    | { kind: 'update'; col: 'products' | 'builderParts'; id: string; data: Record<string, unknown> }
+    | { kind: 'delete'; col: 'categories'; id: string };
+
+  const ops: BatchOp[] = [
+    ...affectedProducts.map((p) => ({
+      kind: 'update' as const,
+      col: 'products' as const,
+      id: p.id,
+      data: { subcategory: '', updatedAt: serverTimestamp() },
+    })),
+    ...affectedParts.map((p) => ({
+      kind: 'update' as const,
+      col: 'builderParts' as const,
+      id: p.id,
+      data: { subcategory: '', updatedAt: serverTimestamp() },
+    })),
+    { kind: 'delete' as const, col: 'categories' as const, id: subcat.id },
+  ];
+
+  try {
+    for (const chunk of chunkArray(ops, 400)) {
+      const batch = writeBatch(db);
+      chunk.forEach((op) => {
+        if (op.kind === 'update') {
+          batch.update(doc(db, op.col, op.id), op.data);
+        } else {
+          batch.delete(doc(db, op.col, op.id));
+        }
+      });
+      await batch.commit();
+    }
+    clearCatalogCache();
+    clearSiteDataCache();
+    return {
+      updatedProducts: affectedProducts.length,
+      updatedParts: affectedParts.length,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `categories/${subcat.id}`);
+  }
+}
+
+export async function deleteCategoryWithMigration(
+  category: CategoryItem,
+  destinationSlug: string,
+  allCategories: CategoryItem[],
+  products: CatalogItem[]
+): Promise<{ updatedProducts: number; deletedSubcategories: number }> {
+  if (category.id === BUILTIN_OTHER_SLUG || category.parentId) {
+    throw new Error(
+      category.id === BUILTIN_OTHER_SLUG
+        ? 'The built-in "Other" category cannot be deleted.'
+        : 'Use subcategory delete for subcategories.'
+    );
+  }
+
+  const targetCat = String(destinationSlug || BUILTIN_OTHER_SLUG).trim() || BUILTIN_OTHER_SLUG;
+  if (targetCat === category.id) {
+    throw new Error('Choose a different destination category.');
+  }
+
+  const childSubcats = allCategories.filter((c) => c.parentId === category.id);
+  const affectedProducts = products.filter((p) => p.cat === category.id);
+
+  type BatchOp =
+    | { kind: 'update'; col: 'products'; id: string; data: Record<string, unknown> }
+    | { kind: 'delete'; col: 'categories'; id: string };
+
+  const ops: BatchOp[] = [
+    ...affectedProducts.map((p) => ({
+      kind: 'update' as const,
+      col: 'products' as const,
+      id: p.id,
+      data: {
+        cat: targetCat,
+        subcategory: '',
+        updatedAt: serverTimestamp(),
+      },
+    })),
+    ...childSubcats.map((sub) => ({
+      kind: 'delete' as const,
+      col: 'categories' as const,
+      id: sub.id,
+    })),
+    { kind: 'delete' as const, col: 'categories' as const, id: category.id },
+  ];
+
+  try {
+    for (const chunk of chunkArray(ops, 400)) {
+      const batch = writeBatch(db);
+      chunk.forEach((op) => {
+        if (op.kind === 'update') {
+          batch.update(doc(db, op.col, op.id), op.data);
+        } else {
+          batch.delete(doc(db, op.col, op.id));
+        }
+      });
+      await batch.commit();
+    }
+    clearCatalogCache();
+    clearSiteDataCache();
+    return {
+      updatedProducts: affectedProducts.length,
+      deletedSubcategories: childSubcats.length,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `categories/${category.id}`);
+  }
+}
+
 /* ---------- Enquiries CRUD ---------- */
 export async function fetchAllEnquiries(): Promise<EnquiryItem[]> {
   try {
@@ -712,20 +989,23 @@ export async function saveSiteSettingsDoc(settings: SiteSettings): Promise<void>
 export async function importSeedDataToFirestore(overwriteExisting: boolean): Promise<{
   productsWritten: number;
   partsWritten: number;
+  categoriesWritten: number;
   offersWritten: number;
   bannersWritten: number;
   contentDocsWritten: number;
   settingsWritten: number;
 }> {
-  const [existingProducts, existingParts, existingOffers, existingBanners] = await Promise.all([
+  const [existingProducts, existingParts, existingCategories, existingOffers, existingBanners] = await Promise.all([
     fetchAllCollectionDocs('products'),
     fetchAllCollectionDocs('builderParts'),
+    fetchAllCategories(),
     fetchAllOffers(),
     fetchAllBanners(),
   ]);
 
   const prodMap = new Map(existingProducts.map((p) => [p.id, p]));
   const partMap = new Map(existingParts.map((p) => [p.id, p]));
+  const catMap = new Map(existingCategories.map((c) => [c.id, c]));
   const offerMap = new Map(existingOffers.map((o) => [o.id, o]));
   const bannerMap = new Map(existingBanners.map((b) => [b.id, b]));
 
@@ -735,6 +1015,9 @@ export async function importSeedDataToFirestore(overwriteExisting: boolean): Pro
   const partsToWrite = overwriteExisting
     ? SEED_BUILDER_PARTS
     : SEED_BUILDER_PARTS.filter((p) => !partMap.has(p.id));
+  const categoriesToWrite = overwriteExisting
+    ? DEFAULT_CATEGORIES
+    : DEFAULT_CATEGORIES.filter((c) => !catMap.has(c.id));
   const offersToWrite = overwriteExisting
     ? DEFAULT_OFFERS
     : DEFAULT_OFFERS.filter((o) => !offerMap.has(o.id));
@@ -744,6 +1027,7 @@ export async function importSeedDataToFirestore(overwriteExisting: boolean): Pro
 
   await importCatalogBatch('products', productsToWrite, prodMap);
   await importCatalogBatch('builderParts', partsToWrite, partMap);
+  await saveCategoriesBatch(categoriesToWrite, catMap);
 
   try {
     if (offersToWrite.length) {
@@ -806,6 +1090,7 @@ export async function importSeedDataToFirestore(overwriteExisting: boolean): Pro
     return {
       productsWritten: productsToWrite.length,
       partsWritten: partsToWrite.length,
+      categoriesWritten: categoriesToWrite.length,
       offersWritten: offersToWrite.length,
       bannersWritten: bannersToWrite.length,
       contentDocsWritten,
@@ -892,9 +1177,10 @@ export async function removeAdminEditor(emailRaw: string): Promise<void> {
 }
 
 export async function exportFullBackupJson(includeAdmins: boolean): Promise<Record<string, unknown>> {
-  const [products, builderParts, offers, banners, siteBundle, enquiries] = await Promise.all([
+  const [products, builderParts, categories, offers, banners, siteBundle, enquiries] = await Promise.all([
     fetchAllCollectionDocs('products'),
     fetchAllCollectionDocs('builderParts'),
+    fetchAllCategories(),
     fetchAllOffers(),
     fetchAllBanners(),
     fetchSiteContentAndSettings(),
@@ -907,6 +1193,7 @@ export async function exportFullBackupJson(includeAdmins: boolean): Promise<Reco
     youtubeId: extractYoutubeIdFromUrl(siteBundle.settings.youtubeUrl),
     products,
     builderParts,
+    categories,
     offers,
     banners,
     content: siteBundle.content,
@@ -921,6 +1208,7 @@ export async function restoreBackupToFirestore(
 ): Promise<{
   productsWritten: number;
   partsWritten: number;
+  categoriesWritten: number;
   offersWritten: number;
   bannersWritten: number;
   contentWritten: number;
@@ -932,6 +1220,7 @@ export async function restoreBackupToFirestore(
 
   let productsWritten = 0;
   let partsWritten = 0;
+  let categoriesWritten = 0;
   let offersWritten = 0;
   let bannersWritten = 0;
   let contentWritten = 0;
@@ -955,6 +1244,15 @@ export async function restoreBackupToFirestore(
       new Map(existing.map((p) => [p.id, p]))
     );
     partsWritten = res.created + res.updated;
+  }
+
+  if (summary.categories && summary.categories.length) {
+    const existingCats = await fetchAllCategories();
+    const res = await saveCategoriesBatch(
+      summary.categories,
+      new Map(existingCats.map((c) => [c.id, c]))
+    );
+    categoriesWritten = res.created + res.updated;
   }
 
   try {
@@ -1018,6 +1316,7 @@ export async function restoreBackupToFirestore(
     return {
       productsWritten,
       partsWritten,
+      categoriesWritten,
       offersWritten,
       bannersWritten,
       contentWritten,

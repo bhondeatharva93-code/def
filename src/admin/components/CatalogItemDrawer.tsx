@@ -2,14 +2,18 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AVAILABLE_TAGS,
   BUILDER_SLOTS,
-  CATEGORIES,
   CAT_BY_ID,
   CatalogItem,
+  CategoryItem,
   CompatOptionPools,
+  DEFAULT_CATEGORIES,
   USES,
   calcDiscountPct,
   calcEmi,
+  ensureBuiltinOtherCategory,
   formatInr,
+  getSubcategoriesForParent,
+  getTopLevelCategories,
   isBuilderSlotCategory,
   normalizeCatalogItem,
   slugifyId,
@@ -24,6 +28,7 @@ interface CatalogItemDrawerProps {
   mode: 'products' | 'builderParts';
   initialItem: CatalogItem | null;
   isNew: boolean;
+  categories?: CategoryItem[];
   compatPools: CompatOptionPools;
   cloudinaryConfig?: CloudinaryRuntimeConfig;
   onCloseRequest: (isDirty: boolean, forceClose: () => void) => void;
@@ -186,6 +191,7 @@ export function CatalogItemDrawer({
   mode,
   initialItem,
   isNew,
+  categories,
   compatPools,
   cloudinaryConfig,
   onCloseRequest,
@@ -271,6 +277,31 @@ export function CatalogItemDrawer({
     updateDraft({ tags: next });
   };
 
+  const effectiveCategories = useMemo(
+    () => ensureBuiltinOtherCategory(categories && categories.length ? categories : DEFAULT_CATEGORIES),
+    [categories]
+  );
+
+  const topCategories = useMemo(
+    () => getTopLevelCategories(effectiveCategories, false),
+    [effectiveCategories]
+  );
+
+  const validCategorySlugs = useMemo(
+    () => new Set(topCategories.map((c) => c.slug)),
+    [topCategories]
+  );
+
+  const catNameBySlug = useMemo(
+    () => Object.fromEntries(topCategories.map((c) => [c.slug, c.name])),
+    [topCategories]
+  );
+
+  const parentSubcategories = useMemo(
+    () => getSubcategoriesForParent(effectiveCategories, draft.cat, false),
+    [effectiveCategories, draft.cat]
+  );
+
   const showCompat = mode === 'builderParts' || isBuilderSlotCategory(draft.cat);
   const discountPct = calcDiscountPct(previewItem.price, previewItem.mrp);
   const monthlyEmi = calcEmi(previewItem.price, 12, 0);
@@ -292,7 +323,7 @@ export function CatalogItemDrawer({
       mrp: draft.mrp > 0 ? draft.mrp : draft.price,
     });
 
-    const validation = validateCatalogItem(candidate, mode);
+    const validation = validateCatalogItem(candidate, mode, validCategorySlugs);
     if (Object.keys(validation).length) {
       setErrors(validation);
       return;
@@ -317,8 +348,11 @@ export function CatalogItemDrawer({
 
   const categoryChoices =
     mode === 'builderParts'
-      ? BUILDER_SLOTS.map((s) => ({ id: s.id, label: CAT_BY_ID[s.id]?.label || s.label }))
-      : CATEGORIES.map((c) => ({ id: c.id, label: c.label }));
+      ? BUILDER_SLOTS.map((s) => ({
+          id: s.id,
+          label: catNameBySlug[s.id] || CAT_BY_ID[s.id]?.label || s.label,
+        }))
+      : topCategories.map((c) => ({ id: c.slug, label: c.name }));
 
   return (
     <div
@@ -371,8 +405,13 @@ export function CatalogItemDrawer({
                 id="cg-f-cat"
                 className="cg-select"
                 value={draft.cat}
-                onChange={(e) => updateDraft({ cat: e.target.value })}
+                onChange={(e) => updateDraft({ cat: e.target.value, subcategory: '' })}
               >
+                {draft.cat && !categoryChoices.some((c) => c.id === draft.cat) && (
+                  <option value={draft.cat}>
+                    {catNameBySlug[draft.cat] || draft.cat} (existing)
+                  </option>
+                )}
                 {categoryChoices.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label} ({c.id})
@@ -412,14 +451,28 @@ export function CatalogItemDrawer({
 
             <div className="cg-field">
               <label htmlFor="cg-f-subcat">Subcategory</label>
-              <input
+              <select
                 id="cg-f-subcat"
-                type="text"
-                className="cg-input"
+                className="cg-select"
                 value={draft.subcategory || ''}
                 onChange={(e) => updateDraft({ subcategory: e.target.value })}
-                placeholder="Optional sub-label (e.g. 27-inch IPS)"
-              />
+              >
+                <option value="">None</option>
+                {parentSubcategories.map((sub) => (
+                  <option key={sub.id} value={sub.slug}>
+                    {sub.name}{!sub.visible ? ' (hidden)' : ''}
+                  </option>
+                ))}
+                {draft.subcategory && !parentSubcategories.some((s) => s.slug === draft.subcategory) && (
+                  <option value={draft.subcategory}>{draft.subcategory} (custom)</option>
+                )}
+              </select>
+              {parentSubcategories.length === 0 && (
+                <span className="cg-field-hint">
+                  Add subcategories under Categories if needed for this section.
+                </span>
+              )}
+              {errors.subcategory && <span className="cg-field-err">{errors.subcategory}</span>}
             </div>
 
             <div className="cg-field">

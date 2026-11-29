@@ -35,6 +35,7 @@ const PRODUCT_COLUMNS = [
 const BUILDER_COLUMNS = [
   'id',
   'cat',
+  'subcategory',
   'brand',
   'name',
   'price',
@@ -80,6 +81,7 @@ export function exportCatalogCsv(items: CatalogItem[], mode: 'products' | 'build
     const rows = items.map((p) => ({
       id: p.id,
       cat: p.cat,
+      subcategory: p.subcategory || '',
       brand: p.brand,
       name: p.name,
       price: p.price,
@@ -231,7 +233,8 @@ export interface CsvPreviewResult {
 export function previewCsvImport(
   csvText: string,
   mode: 'products' | 'builderParts',
-  existingIds: Set<string>
+  existingIds: Set<string>,
+  validCategorySlugs?: Set<string>
 ): CsvPreviewResult {
   const matrix = parseCsvMatrix(csvText);
   if (matrix.length < 2) {
@@ -343,7 +346,7 @@ export function previewCsvImport(
       rowErrors.push(`Category "${candidate.cat}" is not a valid builder part type.`);
     }
 
-    const fieldErrors = validateCatalogItem(candidate, mode);
+    const fieldErrors = validateCatalogItem(candidate, mode, validCategorySlugs);
     Object.values(fieldErrors).forEach((m) => rowErrors.push(m));
 
     if (rowErrors.length) {

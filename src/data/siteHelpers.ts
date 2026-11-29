@@ -1,6 +1,8 @@
 import {
   CatalogItem,
+  CategoryItem,
   normalizeCatalogItem,
+  normalizeCategoryItem,
   prepareFirestorePayload,
 } from './catalogHelpers';
 import { escapeCsvCell } from './csvHelpers';
@@ -873,6 +875,7 @@ export interface BackupPreviewSummary {
   store?: string;
   products: CatalogItem[];
   builderParts: CatalogItem[];
+  categories: CategoryItem[];
   offers: OfferItem[];
   banners: BannerItem[];
   content: Partial<SiteContentBundle>;
@@ -890,6 +893,7 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
       error: 'The selected file is not valid JSON.',
       products: [],
       builderParts: [],
+      categories: [],
       offers: [],
       banners: [],
       content: {},
@@ -904,6 +908,7 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
       error: 'Backup JSON must be an object.',
       products: [],
       builderParts: [],
+      categories: [],
       offers: [],
       banners: [],
       content: {},
@@ -914,6 +919,7 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
 
   const productsRaw = Array.isArray(parsed.products) ? parsed.products : [];
   const partsRaw = Array.isArray(parsed.builderParts) ? parsed.builderParts : [];
+  const categoriesRaw = Array.isArray(parsed.categories) ? parsed.categories : [];
   const offersRaw = Array.isArray(parsed.offers) ? parsed.offers : [];
   const bannersRaw = Array.isArray(parsed.banners) ? parsed.banners : [];
   const enquiriesRaw = Array.isArray(parsed.enquiries) ? parsed.enquiries : [];
@@ -924,6 +930,9 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
   const builderParts = partsRaw
     .map((p) => normalizeCatalogItem(p as Partial<CatalogItem>))
     .filter((p) => Boolean(p.id && p.name));
+  const categories = categoriesRaw
+    .map((c, idx) => normalizeCategoryItem(c as Partial<CategoryItem>, idx))
+    .filter((c) => Boolean(c.id && c.name && c.slug));
   const offers = offersRaw
     .map((o, idx) => normalizeOfferItem(o as Partial<OfferItem>, idx))
     .filter((o) => Boolean(o.id && o.title));
@@ -959,6 +968,7 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
   const totalFound =
     products.length +
     builderParts.length +
+    categories.length +
     offers.length +
     banners.length +
     Object.keys(content).length +
@@ -969,9 +979,10 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
     return {
       valid: false,
       error:
-        'No valid products, builder parts, offers, banners, site content, settings, or enquiries were found in this backup.',
+        'No valid products, builder parts, categories, offers, banners, site content, settings, or enquiries were found in this backup.',
       products: [],
       builderParts: [],
+      categories: [],
       offers: [],
       banners: [],
       content: {},
@@ -988,6 +999,7 @@ export function parseAndValidateBackupJson(jsonText: string): BackupPreviewSumma
     builderParts: builderParts.map((p) =>
       normalizeCatalogItem(prepareFirestorePayload(p, 'builderParts'))
     ),
+    categories,
     offers,
     banners,
     content,

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AdminSession,
   fetchAllBanners,
+  fetchAllCategories,
   fetchAllCollectionDocs,
   fetchAllEnquiries,
   fetchAllOffers,
@@ -11,6 +12,9 @@ import {
 } from '../data/adminApi';
 import {
   CatalogItem,
+  CategoryItem,
+  DEFAULT_CATEGORIES,
+  ensureBuiltinOtherCategory,
   extractExistingCompatOptions,
   slugifyId,
 } from '../data/catalogHelpers';
@@ -28,6 +32,7 @@ import { CatalogItemDrawer } from './components/CatalogItemDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BannersView } from './views/BannersView';
 import { CatalogManagerView } from './views/CatalogManagerView';
+import { CategoriesView } from './views/CategoriesView';
 import { DashboardView } from './views/DashboardView';
 import { EnquiriesView } from './views/EnquiriesView';
 import { IntroVideoView } from './views/IntroVideoView';
@@ -40,6 +45,7 @@ type AdminTab =
   | 'dashboard'
   | 'products'
   | 'builderParts'
+  | 'categories'
   | 'offers'
   | 'banners'
   | 'introVideo'
@@ -76,6 +82,7 @@ export function AdminApp() {
 
   const [products, setProducts] = useState<CatalogItem[]>([]);
   const [builderParts, setBuilderParts] = useState<CatalogItem[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
@@ -84,6 +91,7 @@ export function AdminApp() {
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState('');
 
+  const [categoryAddTrigger, setCategoryAddTrigger] = useState(0);
   const [offerAddTrigger, setOfferAddTrigger] = useState(0);
   const [bannerAddTrigger, setBannerAddTrigger] = useState(0);
   const [pendingEnquiryId, setPendingEnquiryId] = useState<string | null>(null);
@@ -148,9 +156,10 @@ export function AdminApp() {
     setLoadingCatalog(true);
     setCatalogError('');
     try {
-      const [prods, parts, offerRows, bannerRows, enquiryRows, siteData] = await Promise.all([
+      const [prods, parts, catRows, offerRows, bannerRows, enquiryRows, siteData] = await Promise.all([
         fetchAllCollectionDocs('products'),
         fetchAllCollectionDocs('builderParts'),
+        fetchAllCategories(),
         fetchAllOffers(),
         fetchAllBanners(),
         fetchAllEnquiries(),
@@ -158,6 +167,7 @@ export function AdminApp() {
       ]);
       setProducts(Array.isArray(prods) ? prods : []);
       setBuilderParts(Array.isArray(parts) ? parts : []);
+      setCategories(Array.isArray(catRows) ? catRows : []);
       setOffers(Array.isArray(offerRows) ? offerRows : []);
       setBanners(Array.isArray(bannerRows) ? bannerRows : []);
       setEnquiries(Array.isArray(enquiryRows) ? enquiryRows : []);
@@ -178,6 +188,7 @@ export function AdminApp() {
     } else {
       setProducts([]);
       setBuilderParts([]);
+      setCategories([]);
       setOffers([]);
       setBanners([]);
       setEnquiries([]);
@@ -187,6 +198,10 @@ export function AdminApp() {
     }
   }, [session, loadAllData]);
 
+  const effectiveCategories = useMemo(
+    () => ensureBuiltinOtherCategory(categories.length ? categories : DEFAULT_CATEGORIES),
+    [categories]
+  );
   const compatPools = useMemo(() => extractExistingCompatOptions(builderParts), [builderParts]);
   const newEnquiryCount = useMemo(
     () => enquiries.filter((e) => e.status === 'new').length,
@@ -258,6 +273,7 @@ export function AdminApp() {
     dashboard: 'Dashboard',
     products: 'Products',
     builderParts: 'Builder parts',
+    categories: 'Categories',
     offers: 'Offers',
     banners: 'Banners',
     introVideo: 'Intro Video',
@@ -308,7 +324,9 @@ export function AdminApp() {
   };
 
   const handleTopPrimaryAdd = () => {
-    if (tab === 'offers') {
+    if (tab === 'categories') {
+      setCategoryAddTrigger((n) => n + 1);
+    } else if (tab === 'offers') {
       setOfferAddTrigger((n) => n + 1);
     } else if (tab === 'banners') {
       setBannerAddTrigger((n) => n + 1);
@@ -375,6 +393,15 @@ export function AdminApp() {
             >
               <span>Builder parts</span>
               <span className="cg-nav__count">{builderParts.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`cg-nav__btn${tab === 'categories' ? ' is-active' : ''}`}
+              onClick={() => switchTab('categories')}
+            >
+              <span>Categories</span>
+              <span className="cg-nav__count">{effectiveCategories.length}</span>
             </button>
 
             <button
@@ -481,6 +508,8 @@ export function AdminApp() {
                 + Add{' '}
                 {tab === 'builderParts'
                   ? 'part'
+                  : tab === 'categories'
+                  ? 'category'
                   : tab === 'offers'
                   ? 'offer'
                   : tab === 'banners'
@@ -495,6 +524,7 @@ export function AdminApp() {
               <DashboardView
                 products={products}
                 builderParts={builderParts}
+                categoriesCount={effectiveCategories.length}
                 offersCount={offers.length}
                 banners={banners}
                 enquiries={enquiries}
@@ -514,6 +544,7 @@ export function AdminApp() {
               <CatalogManagerView
                 mode="products"
                 items={products}
+                categories={effectiveCategories}
                 loading={loadingCatalog}
                 error={catalogError}
                 onRefresh={loadAllData}
@@ -529,12 +560,27 @@ export function AdminApp() {
               <CatalogManagerView
                 mode="builderParts"
                 items={builderParts}
+                categories={effectiveCategories}
                 loading={loadingCatalog}
                 error={catalogError}
                 onRefresh={loadAllData}
                 onOpenNew={(cat) => openNewItem('builderParts', cat)}
                 onOpenEdit={(item) => openEditItem('builderParts', item)}
                 onDuplicate={(item) => openDuplicateItem('builderParts', item)}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'categories' && (
+              <CategoriesView
+                categories={categories}
+                products={products}
+                builderParts={builderParts}
+                loading={loadingCatalog}
+                error={catalogError}
+                addTrigger={categoryAddTrigger}
+                onRefresh={loadAllData}
                 onAskConfirm={handleAskConfirm}
                 onToast={addToast}
               />
@@ -623,6 +669,7 @@ export function AdminApp() {
           mode={drawerState.mode}
           initialItem={drawerState.item}
           isNew={drawerState.isNew}
+          categories={effectiveCategories}
           compatPools={compatPools}
           cloudinaryConfig={cloudinaryConfig}
           onCloseRequest={handleCloseDrawer}

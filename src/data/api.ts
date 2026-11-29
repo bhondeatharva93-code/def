@@ -11,8 +11,12 @@ import {
 import { db, handleFirestoreError, OperationType, testConnection } from '../config/firebase';
 import {
   CatalogItem,
+  CategoryItem,
+  DEFAULT_CATEGORIES,
+  mergeCategoriesForStorefront,
   mergeCatalogForStorefront,
   normalizeCatalogItem,
+  normalizeCategoryItem,
 } from './catalogHelpers';
 import { SEED_ALL_ITEMS } from './seedCatalog';
 import {
@@ -48,10 +52,12 @@ export interface PublicCatalogResult {
 }
 
 export interface PublicSiteDataResult {
+  categories: CategoryItem[];
   offers: OfferItem[];
   banners: BannerItem[];
   content: SiteContentBundle;
   settings: SiteSettings;
+  usedFallbackCategories: boolean;
   usedFallbackOffers: boolean;
   fromCache: boolean;
   fetchedAt: number;
@@ -66,10 +72,12 @@ interface StoredCachePayload {
 
 interface StoredSiteCachePayload {
   fetchedAt: number;
+  categories?: CategoryItem[];
   offers: OfferItem[];
   banners?: BannerItem[];
   content: SiteContentBundle;
   settings: SiteSettings;
+  usedFallbackCategories?: boolean;
   usedFallbackOffers: boolean;
 }
 
@@ -148,6 +156,10 @@ export function readCachedSiteData(now = Date.now()): PublicSiteDataResult | nul
     if (!parsed || !isCacheFresh(parsed.fetchedAt, now)) {
       return null;
     }
+    const categoriesMerged = mergeCategoriesForStorefront(
+      Array.isArray(parsed.categories) ? parsed.categories : [],
+      DEFAULT_CATEGORIES
+    );
     const offersMerged = mergeOffersForStorefront(
       Array.isArray(parsed.offers) ? parsed.offers : [],
       DEFAULT_OFFERS
@@ -159,10 +171,15 @@ export function readCachedSiteData(now = Date.now()): PublicSiteDataResult | nul
       5
     );
     const hydrated: PublicSiteDataResult = {
+      categories: categoriesMerged.categories,
       offers: offersMerged.offers,
       banners: liveBanners,
       content: normalizeContentBundle(parsed.content),
       settings: normalizeSiteSettings(parsed.settings),
+      usedFallbackCategories:
+        typeof parsed.usedFallbackCategories === 'boolean'
+          ? parsed.usedFallbackCategories
+          : categoriesMerged.usedFallback,
       usedFallbackOffers: Boolean(parsed.usedFallbackOffers),
       fromCache: true,
       fetchedAt: parsed.fetchedAt,
@@ -180,10 +197,12 @@ export function writeCachedSiteData(result: PublicSiteDataResult): void {
   try {
     const payload: StoredSiteCachePayload = {
       fetchedAt: result.fetchedAt,
+      categories: result.categories,
       offers: result.offers,
       banners: result.banners,
       content: result.content,
       settings: result.settings,
+      usedFallbackCategories: result.usedFallbackCategories,
       usedFallbackOffers: result.usedFallbackOffers,
     };
     localStorage.setItem(SITE_CACHE_STORAGE_KEY, JSON.stringify(payload));
@@ -291,6 +310,7 @@ export async function fetchPublicSiteData(
       await testConnection();
 
       const [
+        categoriesSnap,
         offersSnap,
         bannersSnap,
         homeSnap,
@@ -299,6 +319,7 @@ export async function fetchPublicSiteData(
         offersPageSnap,
         siteSettingsSnap,
       ] = await Promise.all([
+        getDocs(collection(db, 'categories')).catch(() => null),
         getDocs(collection(db, 'offers')).catch(() => null),
         getDocs(query(collection(db, 'banners'), where('enabled', '==', true))).catch(() => null),
         getDoc(doc(db, 'content', 'home')).catch(() => null),
@@ -307,6 +328,13 @@ export async function fetchPublicSiteData(
         getDoc(doc(db, 'content', 'offers')).catch(() => null),
         getDoc(doc(db, 'settings', 'site')).catch(() => null),
       ]);
+
+      const remoteCategories: CategoryItem[] = categoriesSnap
+        ? categoriesSnap.docs.map((d, idx) =>
+            normalizeCategoryItem({ ...(d.data() as Partial<CategoryItem>), id: d.id }, idx)
+          )
+        : [];
+      const mergedCategories = mergeCategoriesForStorefront(remoteCategories, DEFAULT_CATEGORIES);
 
       const remoteOffers: OfferItem[] = offersSnap
         ? offersSnap.docs.map((d, idx) =>
@@ -342,10 +370,12 @@ export async function fetchPublicSiteData(
       );
 
       const result: PublicSiteDataResult = {
+        categories: mergedCategories.categories,
         offers: mergedOffers.offers,
         banners: liveBanners,
         content,
         settings,
+        usedFallbackCategories: mergedCategories.usedFallback,
         usedFallbackOffers: mergedOffers.usedFallback,
         fromCache: false,
         fetchedAt: Date.now(),
@@ -354,12 +384,15 @@ export async function fetchPublicSiteData(
       return result;
     } catch (err) {
       console.warn('[site-data] Falling back to bundled defaults:', err);
+      const fallbackCategories = mergeCategoriesForStorefront([], DEFAULT_CATEGORIES);
       const fallbackOffers = mergeOffersForStorefront([], DEFAULT_OFFERS);
       return {
+        categories: fallbackCategories.categories,
         offers: fallbackOffers.offers,
         banners: filterLiveBannersForStorefront(DEFAULT_BANNERS, undefined, Date.now(), 5),
         content: normalizeContentBundle(DEFAULT_SITE_CONTENT),
         settings: normalizeSiteSettings(DEFAULT_SITE_SETTINGS),
+        usedFallbackCategories: true,
         usedFallbackOffers: true,
         fromCache: false,
         fetchedAt: Date.now(),

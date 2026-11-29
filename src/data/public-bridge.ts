@@ -9,9 +9,16 @@ import {
   submitPublicEnquiry,
 } from './api';
 import {
+  CAT_BY_ID,
   CatalogItem,
+  CategoryItem,
+  DEFAULT_CATEGORIES,
   buildCatalogSearchText,
+  ensureBuiltinOtherCategory,
+  getSubcategoriesForParent,
+  getTopLevelCategories,
   normalizeCatalogItem,
+  resolveProductCategorySlug,
 } from './catalogHelpers';
 import {
   BannerItem,
@@ -37,14 +44,42 @@ interface PcsSitePayload {
   content: SiteContentBundle;
   offers: OfferItem[];
   banners: BannerItem[];
+  categories?: CategoryItem[];
+}
+
+interface PcsCategoryEntry {
+  id: string;
+  label: string;
+  name?: string;
+  slug?: string;
+  group: string;
+  icon: string;
+  kw: string;
+  order?: number;
+  visible?: boolean;
+}
+
+interface PcsSubcategoryEntry {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string;
+  order: number;
+  visible: boolean;
+  icon?: string;
 }
 
 interface PcsGlobal {
   products: CatalogItem[];
   _seedProducts?: CatalogItem[];
+  _rawProducts?: CatalogItem[];
+  _rawBuilderParts?: CatalogItem[];
   _builderParts?: CatalogItem[];
   byId: Record<string, CatalogItem>;
-  catById: Record<string, { id: string; label: string; group: string; icon: string; kw: string }>;
+  categories?: PcsCategoryEntry[];
+  allCategories?: CategoryItem[];
+  subcategoriesByParent?: Record<string, PcsSubcategoryEntry[]>;
+  catById: Record<string, PcsCategoryEntry>;
   useById: Record<string, { id: string; label: string; hue: string; text: string; icon: string; blurb: string }>;
   brands: string[];
   WHATSAPP_NUMBER?: string;
@@ -102,6 +137,15 @@ declare global {
   if (!PCS._seedProducts) {
     PCS._seedProducts = (PCS.products || []).map((p) => normalizeCatalogItem(p));
   }
+  if (!PCS._rawProducts) {
+    PCS._rawProducts = PCS._seedProducts.slice();
+  }
+  if (!PCS.allCategories) {
+    PCS.allCategories = ensureBuiltinOtherCategory(DEFAULT_CATEGORIES);
+  }
+  if (!PCS.subcategoriesByParent) {
+    PCS.subcategoriesByParent = {};
+  }
 
   const listeners: Array<() => void> = (PCS._catalogListeners = PCS._catalogListeners || []);
   const siteListeners: Array<(site: PcsSitePayload) => void> = (PCS._siteListeners =
@@ -114,6 +158,7 @@ declare global {
       content: normalizeContentBundle(DEFAULT_SITE_CONTENT),
       offers: mergeOffersForStorefront([], DEFAULT_OFFERS).offers,
       banners: DEFAULT_BANNERS.slice(),
+      categories: DEFAULT_CATEGORIES.slice(),
     };
   }
   if (!PCS.banners) {
@@ -145,13 +190,74 @@ declare global {
     }
   }
 
+  function toPcsCategoryEntry(c: CategoryItem): PcsCategoryEntry {
+    const base = CAT_BY_ID[c.slug];
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      label: c.name,
+      group: base ? base.group : '',
+      icon: c.icon || (base ? base.icon : 'tag'),
+      kw: base ? base.kw : c.name.toLowerCase(),
+      order: c.order,
+      visible: c.visible,
+    };
+  }
+
+  function applyCategoriesToPcs(rawCategories: CategoryItem[]): void {
+    const allCats = ensureBuiltinOtherCategory(
+      rawCategories && rawCategories.length ? rawCategories : DEFAULT_CATEGORIES
+    );
+    PCS.allCategories = allCats;
+
+    const visibleTop = getTopLevelCategories(allCats, true).map(toPcsCategoryEntry);
+    const allTop = getTopLevelCategories(allCats, false).map(toPcsCategoryEntry);
+
+    if (Array.isArray(PCS.categories)) {
+      PCS.categories.length = 0;
+      visibleTop.forEach((c) => PCS.categories!.push(c));
+    } else {
+      PCS.categories = visibleTop;
+    }
+
+    Object.keys(PCS.catById).forEach((k) => {
+      delete PCS.catById[k];
+    });
+    allTop.forEach((c) => {
+      PCS.catById[c.id] = c;
+    });
+
+    const subsMap: Record<string, PcsSubcategoryEntry[]> = {};
+    visibleTop.forEach((top) => {
+      const visibleSubs = getSubcategoriesForParent(allCats, top.id, true).map((s) => ({
+        id: s.id,
+        name: s.name,
+        slug: s.slug,
+        parentId: s.parentId,
+        order: s.order,
+        visible: s.visible,
+        icon: s.icon,
+      }));
+      if (visibleSubs.length) {
+        subsMap[top.id] = visibleSubs;
+      }
+    });
+    PCS.subcategoriesByParent = subsMap;
+  }
+
   function applySiteToPcs(siteData: PublicSiteDataResult | PcsSitePayload): void {
     const settings = normalizeSiteSettings(siteData.settings);
     const content = normalizeContentBundle(siteData.content);
     const offers = mergeOffersForStorefront(siteData.offers || [], DEFAULT_OFFERS).offers;
     const banners = filterLiveBannersForStorefront(siteData.banners || [], undefined, Date.now(), 5);
+    const categories = ensureBuiltinOtherCategory(
+      siteData.categories && siteData.categories.length ? siteData.categories : DEFAULT_CATEGORIES
+    );
 
-    PCS.site = { settings, content, offers, banners };
+    applyCategoriesToPcs(categories);
+
+    PCS.site = { settings, content, offers, banners, categories };
     PCS.offers = offers;
     PCS.banners = banners;
 
@@ -226,11 +332,21 @@ declare global {
   }
 
   function applyCatalogToPcs(products: CatalogItem[], builderParts: CatalogItem[]): void {
+    PCS._rawProducts = products.map((raw) => normalizeCatalogItem(raw));
+    PCS._rawBuilderParts = builderParts.map((raw) => normalizeCatalogItem(raw));
+
+    const allCats = PCS.allCategories && PCS.allCategories.length ? PCS.allCategories : DEFAULT_CATEGORIES;
+
     // Mutate PCS.products in-place so existing closures (e.g. assistant-brain.js) see live items
     PCS.products.length = 0;
-    products.forEach((raw) => {
-      const item = normalizeCatalogItem(raw);
-      item._hay = buildCatalogSearchText(item);
+    PCS._rawProducts.forEach((raw) => {
+      const resolvedCat = resolveProductCategorySlug(raw.cat, allCats);
+      const item = normalizeCatalogItem({ ...raw, cat: resolvedCat });
+      const catEntry = PCS.catById[item.cat];
+      const baseHay = buildCatalogSearchText(item);
+      item._hay = catEntry
+        ? `${baseHay} ${catEntry.label.toLowerCase()} ${catEntry.kw.toLowerCase()}`
+        : baseHay;
       PCS.products.push(item);
     });
 
@@ -242,7 +358,7 @@ declare global {
       PCS.byId[p.id] = p;
     });
 
-    PCS._builderParts = builderParts.map((b) => normalizeCatalogItem(b));
+    PCS._builderParts = PCS._rawBuilderParts.map((b) => normalizeCatalogItem(b));
     PCS._builderParts.forEach((b) => {
       if (!PCS.byId[b.id]) PCS.byId[b.id] = b;
     });
@@ -307,14 +423,18 @@ declare global {
   };
 
   // Synchronous hydration if 2-minute cache is already fresh in localStorage
-  const cachedCatalog = readCachedCatalog();
-  if (cachedCatalog && cachedCatalog.products.length) {
-    applyCatalogToPcs(cachedCatalog.products, cachedCatalog.builderParts);
-  }
-
   const cachedSite = readCachedSiteData();
   if (cachedSite) {
     applySiteToPcs(cachedSite);
+  } else {
+    applyCategoriesToPcs(DEFAULT_CATEGORIES);
+  }
+
+  const cachedCatalog = readCachedCatalog();
+  if (cachedCatalog && cachedCatalog.products.length) {
+    applyCatalogToPcs(cachedCatalog.products, cachedCatalog.builderParts);
+  } else {
+    applyCatalogToPcs(PCS._rawProducts || [], PCS._builderParts || []);
   }
 
   // Asynchronous single-fetch refresh from Firestore (respecting 2-minute cache TTL)
@@ -333,7 +453,10 @@ declare global {
     .then((res) => {
       if (!res.fromCache) {
         applySiteToPcs(res);
+        // Re-reconcile products with newly loaded categories (e.g. orphan -> 'other')
+        applyCatalogToPcs(PCS._rawProducts || PCS.products, PCS._rawBuilderParts || PCS._builderParts || []);
         notifySiteListeners();
+        notifyListeners();
       }
     })
     .catch((err) => {

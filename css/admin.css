@@ -1352,3 +1352,84 @@
   }
 }
 
+/* ---------- Part 4: Categories Tree Styles ---------- */
+.cg-cat-tree {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cg-cat-node {
+  background: var(--surface-light);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  padding: 0.9rem 1.05rem;
+  box-shadow: var(--card-shadow);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cg-cat-node.is-hidden-card {
+  opacity: 0.68;
+}
+
+.cg-cat-node__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cg-cat-node__title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.cg-cat-icon-chip {
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.4rem;
+  border-radius: 0.5rem;
+  background: #f3efe6;
+  border: 1px solid var(--border);
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.cg-cat-subs {
+  margin-left: 1.5rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--border);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cg-cat-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  background: #faf9f6;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+.cg-cat-sub.is-hidden-card {
+  opacity: 0.68;
+}
+
+@media (max-width: 600px) {
+  .cg-cat-subs {
+    margin-left: 0.5rem;
+    padding-left: 0.75rem;
+  }
+}
+

@@ -21,8 +21,11 @@
   ];
 
   const qs = PCS.util.params();
+  const initialRawCat = (qs.get('cat') || '').trim();
+  const initialCatMeta = initialRawCat ? PCS.catById[initialRawCat] : null;
   const state = {
-    cat: PCS.catById[qs.get('cat')] ? qs.get('cat') : '',
+    cat: initialRawCat && (!initialCatMeta || initialCatMeta.visible !== false) ? initialRawCat : '',
+    sub: initialRawCat && (!initialCatMeta || initialCatMeta.visible !== false) ? (qs.get('sub') || '').trim() : '',
     group: PCS.groups.some(g => g.id === qs.get('group')) ? qs.get('group') : '',
     use: PCS.useById[qs.get('use')] ? qs.get('use') : '',
     q: (qs.get('q') || '').trim(),
@@ -34,6 +37,25 @@
     wish: qs.get('wish') === '1',
     shown: PAGE_SIZE
   };
+
+  function validateSelectedCategoryState() {
+    if (!state.cat) {
+      state.sub = '';
+      return;
+    }
+    const meta = PCS.catById[state.cat];
+    if (!meta || meta.visible === false) {
+      state.cat = '';
+      state.sub = '';
+      return;
+    }
+    if (state.sub) {
+      const subs = (PCS.subcategoriesByParent && PCS.subcategoriesByParent[state.cat]) || [];
+      if (!subs.some(s => s.slug === state.sub)) {
+        state.sub = '';
+      }
+    }
+  }
 
   ui.mount('shop');
 
@@ -50,8 +72,9 @@
       list = list.filter(p => ids.has(p.id));
       if (state.sort === 'popular') list.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     }
-    if (!skip.cat && state.group) list = list.filter(p => PCS.catById[p.cat].group === state.group);
+    if (!skip.cat && state.group) list = list.filter(p => PCS.catById[p.cat] && PCS.catById[p.cat].group === state.group);
     if (!skip.cat && state.cat) list = list.filter(p => p.cat === state.cat);
+    if (!skip.cat && !skip.sub && state.cat && state.sub) list = list.filter(p => (p.subcategory || '') === state.sub);
     if (state.use) list = list.filter(p => p.use === state.use);
     if (state.min) list = list.filter(p => p.price >= state.min);
     if (state.max) list = list.filter(p => p.price <= state.max);
@@ -75,13 +98,28 @@
   const side = $('#filters');
 
   function drawFilters() {
-    const forCats = run({ cat: true });
+    const forCats = run({ cat: true, sub: true });
     const countFor = id => forCats.filter(p => p.cat === id).length;
-    const catList = PCS.groups.map(g => {
+    const groupedHtml = PCS.groups.map(g => {
       const items = PCS.categories.filter(c => c.group === g.id && countFor(c.id));
       return items.length ? `<h4 class="note" style="margin:10px 0 2px;font-family:var(--body)">${esc(g.label)}</h4><ul>${items.map(c =>
-        `<li><button class="flink" type="button" data-k="cat:${c.id}" aria-current="${state.cat === c.id}">${esc(c.label)}<small>${countFor(c.id)}</small></button></li>`).join('')}</ul>` : '';
+        `<li><button class="flink" type="button" data-k="cat:${esc(c.id)}" aria-current="${state.cat === c.id}">${esc(c.label)}<small>${countFor(c.id)}</small></button></li>`).join('')}</ul>` : '';
     }).join('');
+
+    const ungroupedItems = PCS.categories.filter(c => !c.group && countFor(c.id));
+    const ungroupedHtml = ungroupedItems.length
+      ? `<h4 class="note" style="margin:10px 0 2px;font-family:var(--body)">More</h4><ul>${ungroupedItems.map(c =>
+          `<li><button class="flink" type="button" data-k="cat:${esc(c.id)}" aria-current="${state.cat === c.id}">${esc(c.label)}<small>${countFor(c.id)}</small></button></li>`).join('')}</ul>`
+      : '';
+    const catList = groupedHtml + ungroupedHtml;
+
+    const subs = state.cat && PCS.subcategoriesByParent ? (PCS.subcategoriesByParent[state.cat] || []) : [];
+    const subchipsHtml = subs.length
+      ? `<div class="chips" id="subcat-chips" role="group" aria-label="Subcategory" style="margin-top:0.625rem">
+          <button class="chip" type="button" data-k="sub:" aria-pressed="${!state.sub}">All</button>
+          ${subs.map(s => `<button class="chip" type="button" data-k="sub:${esc(s.slug)}" aria-pressed="${state.sub === s.slug}">${esc(s.name)}</button>`).join('')}
+        </div>`
+      : '';
 
     const showUse = !state.cat || state.cat === 'prebuilt';
     const brandPool = run({ brand: true });
@@ -92,7 +130,8 @@
         <button class="icon-btn filters__close" type="button" data-close aria-label="Close filters">${icon('x', 22)}</button></div>
       <div class="fgroup"><h3>Category</h3>
         <ul><li><button class="flink" type="button" data-k="cat:" aria-current="${!state.cat && !state.group}">All products<small>${forCats.length}</small></button></li></ul>
-        ${catList}</div>
+        ${catList}
+        ${subchipsHtml}</div>
       ${showUse ? `<div class="fgroup"><h3>Made for</h3><div class="chips">${PCS.uses.map(u =>
         `<button class="chip" type="button" data-k="use:${u.id}" aria-pressed="${state.use === u.id}">${esc(u.label)}</button>`).join('')}</div></div>` : ''}
       <div class="fgroup"><h3>Price</h3>
@@ -122,8 +161,11 @@
     if (e.target.closest('[data-close]')) { closeDrawer(); return; }
     const b = e.target.closest('button[data-k]');
     if (!b) return;
-    const [kind, val] = b.dataset.k.split(':');
-    if (kind === 'cat') { state.cat = val; state.group = ''; if (val && val !== 'prebuilt') state.use = ''; }
+    const colonIdx = b.dataset.k.indexOf(':');
+    const kind = colonIdx === -1 ? b.dataset.k : b.dataset.k.slice(0, colonIdx);
+    const val = colonIdx === -1 ? '' : b.dataset.k.slice(colonIdx + 1);
+    if (kind === 'cat') { state.cat = val; state.sub = ''; state.group = ''; if (val && val !== 'prebuilt') state.use = ''; }
+    if (kind === 'sub') { state.sub = val; }
     if (kind === 'use') state.use = state.use === val ? '' : val;
     if (kind === 'range') {
       const r = RANGES[Number(val)];
@@ -170,12 +212,27 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && side.classList.contains('is-open')) closeDrawer(); });
 
   /* ---------- Active filter pills, title, results ---------- */
+  function subcatLabel(catSlug, subSlug) {
+    const subs = (PCS.subcategoriesByParent && PCS.subcategoriesByParent[catSlug]) || [];
+    const found = subs.find(s => s.slug === subSlug);
+    return found ? found.name : subSlug;
+  }
+
   function pills() {
     const out = [];
     if (state.q) out.push(['q', 'Search: ' + state.q]);
-    if (state.cat) out.push(['cat', PCS.catById[state.cat].label]);
-    if (state.group && !state.cat) out.push(['group', PCS.groups.filter(g => g.id === state.group)[0].label]);
-    if (state.use) out.push(['use', PCS.useById[state.use].label]);
+    if (state.cat) {
+      const catMeta = PCS.catById[state.cat];
+      out.push(['cat', catMeta ? catMeta.label : state.cat]);
+    }
+    if (state.cat && state.sub) {
+      out.push(['sub', subcatLabel(state.cat, state.sub)]);
+    }
+    if (state.group && !state.cat) {
+      const grp = PCS.groups.filter(g => g.id === state.group)[0];
+      if (grp) out.push(['group', grp.label]);
+    }
+    if (state.use && PCS.useById[state.use]) out.push(['use', PCS.useById[state.use].label]);
     if (state.min || state.max) out.push(['price', state.min && state.max ? money(state.min) + ' to ' + money(state.max) : state.max ? 'Up to ' + money(state.max) : 'From ' + money(state.min)]);
     state.brands.forEach(b => out.push(['brand:' + b, b]));
     if (state.stock) out.push(['stock', 'In stock']);
@@ -186,7 +243,8 @@
     if (!b) return;
     const k = b.dataset.x;
     if (k === 'q') state.q = '';
-    else if (k === 'cat') state.cat = '';
+    else if (k === 'cat') { state.cat = ''; state.sub = ''; }
+    else if (k === 'sub') state.sub = '';
     else if (k === 'group') state.group = '';
     else if (k === 'use') state.use = '';
     else if (k === 'price') { state.min = 0; state.max = 0; }
@@ -196,15 +254,22 @@
   });
   $('#results').addEventListener('click', e => { if (e.target.closest('[data-clear]')) clearAll(); });
   function clearAll() {
-    Object.assign(state, { cat: '', group: '', use: '', q: '', min: 0, max: 0, brands: [], stock: false });
+    Object.assign(state, { cat: '', sub: '', group: '', use: '', q: '', min: 0, max: 0, brands: [], stock: false });
     update();
   }
 
   function heading() {
     if (state.wish) return ['Your wishlist', 'Products you saved on this device.'];
     if (state.q) return ['Results for “' + state.q + '”', ''];
-    if (state.cat) return [PCS.catById[state.cat].label, ''];
-    if (state.group) return [PCS.groups.filter(g => g.id === state.group)[0].label, ''];
+    if (state.cat) {
+      const catMeta = PCS.catById[state.cat];
+      const baseTitle = catMeta ? catMeta.label : state.cat;
+      return [state.sub ? baseTitle + ' · ' + subcatLabel(state.cat, state.sub) : baseTitle, ''];
+    }
+    if (state.group) {
+      const grp = PCS.groups.filter(g => g.id === state.group)[0];
+      if (grp) return [grp.label, ''];
+    }
     if (state.sort === 'discount') return ['Deals', 'Products with the biggest price cuts first.'];
     return ['All products', 'Prebuilt PCs, components, peripherals and office gear.'];
   }
@@ -212,6 +277,7 @@
   function syncUrl() {
     const u = new URLSearchParams();
     if (state.cat) u.set('cat', state.cat);
+    if (state.cat && state.sub) u.set('sub', state.sub);
     if (state.group && !state.cat) u.set('group', state.group);
     if (state.use) u.set('use', state.use);
     if (state.q) u.set('q', state.q);
@@ -233,7 +299,7 @@
     $('#shop-sub').textContent = h[1];
     $('#shop-sub').hidden = !h[1];
     $('#crumb-here').textContent = h[0];
-    const hasFilter = Boolean(state.cat || state.group || state.use || state.q || state.wish || state.brands.length || state.min || state.max || state.sort !== 'popular');
+    const hasFilter = Boolean(state.cat || state.sub || state.group || state.use || state.q || state.wish || state.brands.length || state.min || state.max || state.sort !== 'popular');
     if (typeof PCS.applySeo === 'function') {
       PCS.applySeo('shop', hasFilter ? (h[0] + ' | ' + PCS.config.name) : undefined);
     } else {
@@ -271,6 +337,15 @@
     if (e.target.closest('#show-more')) { state.shown += PAGE_SIZE; draw(false); }
   });
 
+  if (PCS.siteReady && typeof PCS.siteReady.then === 'function') {
+    PCS.siteReady.then(function () {
+      validateSelectedCategoryState();
+      syncUrl();
+      drawFilters();
+      draw(false);
+    });
+  }
+
   drawFilters();
   draw(true);
   if (PCS.onCatalogUpdate) {
@@ -281,6 +356,9 @@
   }
   if (PCS.onSiteUpdate) {
     PCS.onSiteUpdate(function () {
+      validateSelectedCategoryState();
+      syncUrl();
+      drawFilters();
       draw(false);
     });
   }

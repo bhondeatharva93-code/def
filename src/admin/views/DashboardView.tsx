@@ -12,6 +12,7 @@ import {
 interface DashboardViewProps {
   products: CatalogItem[];
   builderParts: CatalogItem[];
+  categoriesCount?: number;
   offersCount: number;
   banners: BannerItem[];
   enquiries: EnquiryItem[];
@@ -24,6 +25,7 @@ interface DashboardViewProps {
     tab:
       | 'products'
       | 'builderParts'
+      | 'categories'
       | 'offers'
       | 'banners'
       | 'introVideo'
@@ -46,6 +48,7 @@ function formatShortDate(val: unknown): string {
 export function DashboardView({
   products,
   builderParts,
+  categoriesCount = 0,
   offersCount,
   banners,
   enquiries,
@@ -127,6 +130,12 @@ export function DashboardView({
           <span className="cg-stat-card__label">Builder parts</span>
           <strong className="cg-stat-card__value">{loading ? '...' : safeBuilderParts.length}</strong>
           <span className="cg-stat-card__hint">CPUs, boards, RAM, GPUs, SSDs, PSUs &amp; cases</span>
+        </div>
+
+        <div className="cg-stat-card">
+          <span className="cg-stat-card__label">Categories</span>
+          <strong className="cg-stat-card__value">{loading ? '...' : categoriesCount}</strong>
+          <span className="cg-stat-card__hint">Shop categories &amp; subcategories</span>
         </div>
       </section>
 
@@ -276,6 +285,9 @@ export function DashboardView({
             </button>
             <button type="button" className="cg-btn" onClick={() => onNavigateTab('builderParts')}>
               Builder parts
+            </button>
+            <button type="button" className="cg-btn" onClick={() => onNavigateTab('categories')}>
+              Categories
             </button>
             <button type="button" className="cg-btn" onClick={() => onNavigateTab('offers')}>
               Offers

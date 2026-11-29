@@ -2,11 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BUILDER_SLOTS,
   BuilderSlotId,
-  CATEGORIES,
   CAT_BY_ID,
   CatalogItem,
+  CategoryItem,
+  DEFAULT_CATEGORIES,
   calcDiscountPct,
+  ensureBuiltinOtherCategory,
   formatInr,
+  getSubcategoriesForParent,
+  getTopLevelCategories,
 } from '../../data/catalogHelpers';
 import { exportCatalogCsv } from '../../data/csvHelpers';
 import {
@@ -20,6 +24,7 @@ import { CsvModal } from '../components/CsvModal';
 interface CatalogManagerViewProps {
   mode: 'products' | 'builderParts';
   items: CatalogItem[];
+  categories?: CategoryItem[];
   loading: boolean;
   error?: string;
   onRefresh: () => Promise<void>;
@@ -35,6 +40,7 @@ const PAGE_SIZE = 20;
 export function CatalogManagerView({
   mode,
   items,
+  categories,
   loading,
   error,
   onRefresh,
@@ -45,9 +51,34 @@ export function CatalogManagerView({
   onToast,
 }: CatalogManagerViewProps) {
   const safeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
+  const effectiveCategories = useMemo(
+    () => ensureBuiltinOtherCategory(categories && categories.length ? categories : DEFAULT_CATEGORIES),
+    [categories]
+  );
+  const topCategories = useMemo(
+    () => getTopLevelCategories(effectiveCategories, false),
+    [effectiveCategories]
+  );
+  const validCategorySlugs = useMemo(
+    () => new Set(topCategories.map((c) => c.slug)),
+    [topCategories]
+  );
+  const catNameBySlug = useMemo(
+    () => Object.fromEntries(topCategories.map((c) => [c.slug, c.name])),
+    [topCategories]
+  );
+  const subNameByKey = useMemo(() => {
+    const map: Record<string, string> = {};
+    effectiveCategories.forEach((c) => {
+      if (c.parentId) map[`${c.parentId}:${c.slug}`] = c.name;
+    });
+    return map;
+  }, [effectiveCategories]);
+
   const [slotTab, setSlotTab] = useState<BuilderSlotId>('cpu');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
+  const [subFilter, setSubFilter] = useState('all');
   const [brandFilter, setBrandFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'out'>('all');
   const [visibleFilter, setVisibleFilter] = useState<'all' | 'visible' | 'hidden'>('all');
@@ -58,10 +89,20 @@ export function CatalogManagerView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
 
+  const activeParentSlug = mode === 'builderParts' ? slotTab : catFilter !== 'all' ? catFilter : '';
+  const subcategoryOptions = useMemo(
+    () => (activeParentSlug ? getSubcategoriesForParent(effectiveCategories, activeParentSlug, false) : []),
+    [effectiveCategories, activeParentSlug]
+  );
+
   useEffect(() => {
     setPage(1);
     setSelectedIds(new Set());
-  }, [mode, slotTab, search, catFilter, brandFilter, stockFilter, visibleFilter, sortBy]);
+  }, [mode, slotTab, search, catFilter, subFilter, brandFilter, stockFilter, visibleFilter, sortBy]);
+
+  useEffect(() => {
+    setSubFilter('all');
+  }, [mode, slotTab, catFilter]);
 
   const slotScopedItems = useMemo(() => {
     if (mode !== 'builderParts') return safeItems;
@@ -79,6 +120,7 @@ export function CatalogManagerView({
     const list = slotScopedItems.filter((item) => {
       if (!item) return false;
       if (mode === 'products' && catFilter !== 'all' && item.cat !== catFilter) return false;
+      if (subFilter !== 'all' && (item.subcategory || '') !== subFilter) return false;
       if (brandFilter !== 'all' && item.brand !== brandFilter) return false;
       if (stockFilter === 'in' && !item.stock) return false;
       if (stockFilter === 'out' && item.stock) return false;
@@ -86,7 +128,7 @@ export function CatalogManagerView({
       if (visibleFilter === 'hidden' && item.visible !== false) return false;
       if (q) {
         const specs = Array.isArray(item.specs) ? item.specs.join(' ') : '';
-        const hay = `${item.id || ''} ${item.name || ''} ${item.brand || ''} ${item.cat || ''} ${specs}`.toLowerCase();
+        const hay = `${item.id || ''} ${item.name || ''} ${item.brand || ''} ${item.cat || ''} ${item.subcategory || ''} ${specs}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -99,7 +141,7 @@ export function CatalogManagerView({
     else if (sortBy === 'brand') sorted.sort((a, b) => (a.brand || '').localeCompare(b.brand || '') || (a.name || '').localeCompare(b.name || ''));
     else sorted.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.name || '').localeCompare(b.name || ''));
     return sorted;
-  }, [slotScopedItems, mode, catFilter, brandFilter, stockFilter, visibleFilter, search, sortBy]);
+  }, [slotScopedItems, mode, catFilter, subFilter, brandFilter, stockFilter, visibleFilter, search, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -239,15 +281,33 @@ export function CatalogManagerView({
     onToast('Exported CSV file.');
   };
 
-  const renderCompatSummary = (item: CatalogItem) => {
-    if (item.cat === 'cpu') return `${item.socket || '-'} · ${item.tdp ?? 0}W${item.igpu ? ' · iGPU' : ''}`;
-    if (item.cat === 'motherboard') return `${item.socket || '-'} · ${item.ramType || '-'} · ${item.form || '-'}`;
-    if (item.cat === 'ram') return item.type || '-';
-    if (item.cat === 'gpu') return `${item.tdp ?? 0}W TDP`;
-    if (item.cat === 'psu') return `${item.watt ?? 0}W`;
-    if (item.cat === 'cooler') return (Array.isArray(item.sockets) ? item.sockets : []).join(', ') || '-';
-    if (item.cat === 'case') return (Array.isArray(item.supports) ? item.supports : []).join(', ') || '-';
-    return CAT_BY_ID[item.cat]?.label || item.cat;
+  const renderCategoryCell = (item: CatalogItem) => {
+    const subLabel = item.subcategory
+      ? subNameByKey[`${item.cat}:${item.subcategory}`] || item.subcategory
+      : '';
+    if (mode === 'builderParts') {
+      let summary = CAT_BY_ID[item.cat]?.label || item.cat;
+      if (item.cat === 'cpu') summary = `${item.socket || '-'} · ${item.tdp ?? 0}W${item.igpu ? ' · iGPU' : ''}`;
+      else if (item.cat === 'motherboard') summary = `${item.socket || '-'} · ${item.ramType || '-'} · ${item.form || '-'}`;
+      else if (item.cat === 'ram') summary = item.type || '-';
+      else if (item.cat === 'gpu') summary = `${item.tdp ?? 0}W TDP`;
+      else if (item.cat === 'psu') summary = `${item.watt ?? 0}W`;
+      else if (item.cat === 'cooler') summary = (Array.isArray(item.sockets) ? item.sockets : []).join(', ') || '-';
+      else if (item.cat === 'case') summary = (Array.isArray(item.supports) ? item.supports : []).join(', ') || '-';
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <span>{summary}</span>
+          {subLabel && <span className="cg-badge cg-badge--muted">{subLabel}</span>}
+        </div>
+      );
+    }
+    const catLabel = catNameBySlug[item.cat] || CAT_BY_ID[item.cat]?.label || item.cat;
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <span>{catLabel}</span>
+        {subLabel && <span className="cg-badge cg-badge--muted">{subLabel}</span>}
+      </div>
+    );
   };
 
   return (
@@ -310,12 +370,15 @@ export function CatalogManagerView({
               className="cg-select"
               aria-label="Filter by category"
               value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
+              onChange={(e) => {
+                setCatFilter(e.target.value);
+                setSubFilter('all');
+              }}
             >
               <option value="all">All categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
+              {topCategories.map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}{!c.visible ? ' (hidden)' : ''}
                 </option>
               ))}
             </select>
@@ -331,6 +394,22 @@ export function CatalogManagerView({
               <option value="priceAsc">Sort: Price low to high</option>
               <option value="priceDesc">Sort: Price high to low</option>
               <option value="brand">Sort: Brand</option>
+            </select>
+          )}
+
+          {subcategoryOptions.length > 0 && (
+            <select
+              className="cg-select"
+              aria-label="Filter by subcategory"
+              value={subFilter}
+              onChange={(e) => setSubFilter(e.target.value)}
+            >
+              <option value="all">All subcategories</option>
+              {subcategoryOptions.map((sub) => (
+                <option key={sub.id} value={sub.slug}>
+                  {sub.name}{!sub.visible ? ' (hidden)' : ''}
+                </option>
+              ))}
             </select>
           )}
 
@@ -494,7 +573,7 @@ export function CatalogManagerView({
                           </div>
                         </div>
                       </td>
-                      <td>{mode === 'builderParts' ? renderCompatSummary(item) : CAT_BY_ID[item.cat]?.label || item.cat}</td>
+                      <td>{renderCategoryCell(item)}</td>
                       <td>{item.brand}</td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -599,7 +678,7 @@ export function CatalogManagerView({
                         <span className="cg-item-sub">
                           <span>{item.brand}</span>
                           <span>·</span>
-                          <span>{mode === 'builderParts' ? renderCompatSummary(item) : CAT_BY_ID[item.cat]?.label || item.cat}</span>
+                          <span>{renderCategoryCell(item)}</span>
                         </span>
                       </div>
                     </div>
@@ -701,6 +780,7 @@ export function CatalogManagerView({
         open={csvOpen}
         mode={mode}
         existingItems={safeItems}
+        validCategorySlugs={validCategorySlugs}
         onClose={() => setCsvOpen(false)}
         onImported={async (res) => {
           await onRefresh();

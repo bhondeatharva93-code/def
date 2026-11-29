@@ -104,9 +104,10 @@
   /* ---------- Categories: large image tiles with label below ---------- */
   function drawCategories() {
     const countIn = id => PCS.products.filter(p => p.cat === id).length;
+    const cats = (PCS.categories || []).filter(c => c.id !== 'other' || countIn('other') > 0);
     $('#cats').innerHTML = `
       <div class="cat-grid">
-        ${PCS.categories.map(c => `
+        ${cats.map(c => `
           <a class="cat-tile" href="/shop?cat=${encodeURIComponent(c.id)}">
             ${PCS.categoryArt(c)}
             <div class="cat-tile__label">
@@ -157,7 +158,7 @@
   }
 
   /* ---------- Best sellers (scroll-snap carousel + tabs) ---------- */
-  const groupOf = p => PCS.catById[p.cat].group;
+  const groupOf = p => (PCS.catById[p.cat] && PCS.catById[p.cat].group) || '';
   const TABS = [
     { id: 'gaming', label: 'Gaming PCs', pick: p => p.cat === 'prebuilt' && p.use === 'gaming' },
     { id: 'editing', label: 'Editing PCs', pick: p => p.cat === 'prebuilt' && p.use === 'editing' },
@@ -456,6 +457,10 @@
   if (PCS.onSiteUpdate) {
     PCS.onSiteUpdate(function () {
       syncHomeSections();
+      drawCategories();
+      drawBest();
+      drawDeals();
+      ui.refresh();
     });
   }
 

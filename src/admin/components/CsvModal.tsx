@@ -7,11 +7,12 @@ interface CsvModalProps {
   open: boolean;
   mode: 'products' | 'builderParts';
   existingItems: CatalogItem[];
+  validCategorySlugs?: Set<string>;
   onClose: () => void;
   onImported: (summary: { created: number; updated: number }) => Promise<void>;
 }
 
-export function CsvModal({ open, mode, existingItems, onClose, onImported }: CsvModalProps) {
+export function CsvModal({ open, mode, existingItems, validCategorySlugs, onClose, onImported }: CsvModalProps) {
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState<CsvPreviewResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export function CsvModal({ open, mode, existingItems, onClose, onImported }: Csv
     setSubmitError('');
     setFileName(file.name);
     const text = await file.text();
-    const result = previewCsvImport(text, mode, existingIds);
+    const result = previewCsvImport(text, mode, existingIds, validCategorySlugs);
     setPreview(result);
   };
 

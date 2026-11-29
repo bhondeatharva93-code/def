@@ -145,7 +145,7 @@ export function SettingsView({
       const res = await importSeedDataToFirestore(overwrite);
       await onRefreshAll();
       onToast(
-        `Imported ${res.productsWritten} products, ${res.partsWritten} builder parts, ${res.offersWritten} offers, ${res.bannersWritten} banners, ${res.contentDocsWritten} content pages, and site settings.`
+        `Imported ${res.productsWritten} products, ${res.partsWritten} builder parts, ${res.categoriesWritten} categories, ${res.offersWritten} offers, ${res.bannersWritten} banners, ${res.contentDocsWritten} content pages, and site settings.`
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Seed import failed.', 'error');
@@ -160,7 +160,7 @@ export function SettingsView({
     if (hasExisting) {
       onAskConfirm({
         title: 'Overwrite existing bundled items by ID?',
-        message: `Firestore currently has ${existingProductCount} products, ${existingPartCount} builder parts, and ${existingOfferCount} offers. Continuing will reset matching starter IDs, site content pages, and default site settings while keeping custom IDs intact.`,
+        message: `Firestore currently has ${existingProductCount} products, ${existingPartCount} builder parts, and ${existingOfferCount} offers. Continuing will reset matching starter IDs, default categories, site content pages, and default site settings while keeping custom IDs intact.`,
         confirmLabel: 'Overwrite matching starter data',
         danger: true,
         onConfirm: () => runSeedImport(true),
@@ -169,7 +169,7 @@ export function SettingsView({
       onAskConfirm({
         title: 'Import current website data?',
         message:
-          'This copies all 41 products, 52 builder parts, 7 offers, editable page texts (Home, About, Contact, Offers), and store settings into Firestore.',
+          'This copies all 41 products, 52 builder parts, starter categories, 7 offers, editable page texts (Home, About, Contact, Offers), and store settings into Firestore.',
         confirmLabel: 'Import current data',
         onConfirm: () => runSeedImport(true),
       });
@@ -215,7 +215,7 @@ export function SettingsView({
     if (!backupPreview || !backupPreview.valid) return;
     onAskConfirm({
       title: 'Restore selected backup to Firestore?',
-      message: `This will write ${backupPreview.products.length} products, ${backupPreview.builderParts.length} builder parts, ${backupPreview.offers.length} offers, ${backupPreview.banners.length} banners, ${Object.keys(backupPreview.content).length} content pages, and ${backupPreview.settings ? 1 : 0} site settings document from "${backupFileName}".`,
+      message: `This will write ${backupPreview.products.length} products, ${backupPreview.builderParts.length} builder parts, ${backupPreview.categories.length} categories, ${backupPreview.offers.length} offers, ${backupPreview.banners.length} banners, ${Object.keys(backupPreview.content).length} content pages, and ${backupPreview.settings ? 1 : 0} site settings document from "${backupFileName}".`,
       confirmLabel: 'Confirm restore',
       danger: true,
       onConfirm: async () => {
@@ -226,7 +226,7 @@ export function SettingsView({
           setBackupFileName('');
           await onRefreshAll();
           onToast(
-            `Restored ${res.productsWritten} products, ${res.partsWritten} parts, ${res.offersWritten} offers, ${res.bannersWritten} banners, ${res.contentWritten} content docs, and ${res.settingsWritten} settings.`
+            `Restored ${res.productsWritten} products, ${res.partsWritten} parts, ${res.categoriesWritten} categories, ${res.offersWritten} offers, ${res.bannersWritten} banners, ${res.contentWritten} content docs, and ${res.settingsWritten} settings.`
           );
         } finally {
           setRestoringBackup(false);
@@ -610,6 +610,7 @@ export function SettingsView({
                 <div className="cg-restore-counts">
                   <span>Products: <strong>{backupPreview.products.length}</strong></span>
                   <span>Builder parts: <strong>{backupPreview.builderParts.length}</strong></span>
+                  <span>Categories: <strong>{backupPreview.categories.length}</strong></span>
                   <span>Offers: <strong>{backupPreview.offers.length}</strong></span>
                   <span>Banners: <strong>{backupPreview.banners.length}</strong></span>
                   <span>Content docs: <strong>{Object.keys(backupPreview.content).length}</strong></span>

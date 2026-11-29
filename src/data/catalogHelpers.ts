@@ -120,6 +120,43 @@ export const BUILDER_SLOT_IDS: BuilderSlotId[] = BUILDER_SLOTS.map((s) => s.id);
 
 export const AVAILABLE_TAGS = ['best', 'hot', 'new', 'rgb'] as const;
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string;
+  order: number;
+  visible: boolean;
+  icon?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export const BUILTIN_OTHER_SLUG = 'other';
+
+export const BUILTIN_OTHER_CATEGORY: CategoryItem = {
+  id: BUILTIN_OTHER_SLUG,
+  name: 'Other',
+  slug: BUILTIN_OTHER_SLUG,
+  parentId: '',
+  order: CATEGORIES.length,
+  visible: true,
+  icon: 'box',
+};
+
+export const DEFAULT_CATEGORIES: CategoryItem[] = [
+  ...CATEGORIES.map((c, idx) => ({
+    id: c.id,
+    name: c.label,
+    slug: c.id,
+    parentId: '',
+    order: idx,
+    visible: true,
+    icon: c.icon,
+  })),
+  BUILTIN_OTHER_CATEGORY,
+];
+
 export const CAT_BY_ID: Record<string, CategoryMeta> = Object.fromEntries(
   CATEGORIES.map((c) => [c.id, c])
 );
@@ -329,6 +366,307 @@ export function extractExistingCompatOptions(parts: CatalogItem[]): CompatOption
   };
 }
 
+export function slugifyCategorySlug(name: string): string {
+  const clean = String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return clean || 'category';
+}
+
+export function buildCategoryId(slug: string, parentId = ''): string {
+  const cleanSlug = slugifyCategorySlug(slug);
+  const cleanParent = String(parentId || '').trim().toLowerCase();
+  return cleanParent ? `${cleanParent}-${cleanSlug}` : cleanSlug;
+}
+
+export function normalizeCategoryItem(raw: Partial<CategoryItem>, index = 0): CategoryItem {
+  const rawSlug = String(raw.slug || '').trim().toLowerCase();
+  const rawParent = String(raw.parentId || '').trim().toLowerCase();
+  const isBuiltinOther = String(raw.id || '').trim().toLowerCase() === BUILTIN_OTHER_SLUG || (rawSlug === BUILTIN_OTHER_SLUG && !rawParent);
+
+  if (isBuiltinOther) {
+    return {
+      id: BUILTIN_OTHER_SLUG,
+      name: String(raw.name || '').trim().slice(0, 60) || 'Other',
+      slug: BUILTIN_OTHER_SLUG,
+      parentId: '',
+      order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? Math.round(raw.order) : CATEGORIES.length,
+      visible: true,
+      icon: String(raw.icon || 'box').trim().slice(0, 40) || 'box',
+      ...(raw.createdAt !== undefined ? { createdAt: raw.createdAt } : {}),
+      ...(raw.updatedAt !== undefined ? { updatedAt: raw.updatedAt } : {}),
+    };
+  }
+
+  const name = String(raw.name || '').trim().slice(0, 60);
+  const slug = /^[a-z0-9-]{1,60}$/.test(rawSlug) ? rawSlug : slugifyCategorySlug(name || String(raw.id || ''));
+  const parentId = /^[a-z0-9-]{1,60}$/.test(rawParent) ? rawParent : '';
+  const id = parentId ? `${parentId}-${slug}` : slug;
+
+  return {
+    id,
+    name: name || slug,
+    slug,
+    parentId,
+    order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? Math.round(raw.order) : index,
+    visible: raw.visible !== false,
+    icon: String(raw.icon || (parentId ? '' : CAT_BY_ID[slug]?.icon || 'tag')).trim().slice(0, 40),
+    ...(raw.createdAt !== undefined ? { createdAt: raw.createdAt } : {}),
+    ...(raw.updatedAt !== undefined ? { updatedAt: raw.updatedAt } : {}),
+  };
+}
+
+export function validateCategoryItem(
+  item: Partial<CategoryItem>,
+  existingCategories: CategoryItem[] = [],
+  isNew = true
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const name = String(item.name || '').trim();
+  if (!name) {
+    errors.name = 'Category name is required.';
+  } else if (name.length > 60) {
+    errors.name = 'Name must be 60 characters or less.';
+  }
+
+  const slug = String(item.slug || '').trim();
+  if (!slug || !/^[a-z0-9-]{1,60}$/.test(slug)) {
+    errors.slug = 'Slug may only contain lowercase letters, numbers, and hyphens (1-60 chars).';
+  }
+
+  const parentId = String(item.parentId || '').trim();
+  if (parentId && !/^[a-z0-9-]{1,60}$/.test(parentId)) {
+    errors.parentId = 'Invalid parent category.';
+  } else if (parentId && existingCategories.length > 0) {
+    const parent = existingCategories.find((c) => c.id === parentId);
+    if (!parent) {
+      errors.parentId = 'Selected parent category does not exist.';
+    } else if (parent.parentId) {
+      errors.parentId = 'Categories support two levels only (top-level and subcategory).';
+    }
+  }
+
+  const resolvedId = parentId ? `${parentId}-${slug}` : slug;
+  if (resolvedId === BUILTIN_OTHER_SLUG && item.visible === false) {
+    errors.visible = 'Built-in "Other" category cannot be hidden.';
+  }
+
+  if (item.icon && String(item.icon).trim().length > 40) {
+    errors.icon = 'Icon must be 40 characters or less.';
+  }
+
+  const ord = Number(item.order ?? 0);
+  if (!Number.isFinite(ord) || ord < -1000 || ord > 100000) {
+    errors.order = 'Order must be a valid number.';
+  }
+
+  if (isNew && resolvedId && existingCategories.some((c) => c.id === resolvedId)) {
+    errors.slug = `A category or subcategory with slug "${slug}" already exists here.`;
+  }
+
+  if (
+    name &&
+    existingCategories.some(
+      (c) =>
+        c.id !== resolvedId &&
+        c.parentId === parentId &&
+        c.name.trim().toLowerCase() === name.toLowerCase()
+    )
+  ) {
+    errors.name = `Another item named "${name}" already exists at this level.`;
+  }
+
+  return errors;
+}
+
+export function prepareCategoryPayload(raw: Partial<CategoryItem>): Record<string, unknown> {
+  const n = normalizeCategoryItem(raw, 0);
+  const out: Record<string, unknown> = {
+    id: n.id,
+    name: n.name.slice(0, 60),
+    slug: n.slug.slice(0, 60),
+    parentId: n.parentId.slice(0, 60),
+    order: Math.max(-1000, Math.min(100000, Math.round(n.order))),
+    visible: n.id === BUILTIN_OTHER_SLUG ? true : Boolean(n.visible),
+  };
+  if (n.icon) {
+    out.icon = n.icon.slice(0, 40);
+  }
+  return out;
+}
+
+export function parseCommaSeparatedNames(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of String(raw || '').split(',')) {
+    const trimmed = part.trim().slice(0, 60);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function planBatchSubcategories(
+  parentCategory: CategoryItem,
+  rawNamesInput: string,
+  existingCategories: CategoryItem[]
+): {
+  toCreate: CategoryItem[];
+  skippedDuplicates: string[];
+} {
+  const names = parseCommaSeparatedNames(rawNamesInput);
+  const existingSiblings = existingCategories.filter((c) => c.parentId === parentCategory.id);
+  const usedIds = new Set(existingCategories.map((c) => c.id));
+  const usedNames = new Set(existingSiblings.map((c) => c.name.trim().toLowerCase()));
+  let nextOrder =
+    existingSiblings.reduce((max, s) => Math.max(max, s.order), -1) + 1;
+
+  const toCreate: CategoryItem[] = [];
+  const skippedDuplicates: string[] = [];
+
+  for (const name of names) {
+    const ownSlug = slugifyCategorySlug(name);
+    const fullId = buildCategoryId(ownSlug, parentCategory.id);
+    const lowerName = name.toLowerCase();
+    if (usedNames.has(lowerName) || usedIds.has(fullId)) {
+      skippedDuplicates.push(name);
+      continue;
+    }
+    usedNames.add(lowerName);
+    usedIds.add(fullId);
+    toCreate.push({
+      id: fullId,
+      name,
+      slug: ownSlug,
+      parentId: parentCategory.id,
+      order: nextOrder++,
+      visible: true,
+      icon: '',
+    });
+  }
+
+  return { toCreate, skippedDuplicates };
+}
+
+export function ensureBuiltinOtherCategory(list: CategoryItem[]): CategoryItem[] {
+  const normalized = list.map((c, idx) => normalizeCategoryItem(c, idx));
+  const hasOther = normalized.some((c) => c.id === BUILTIN_OTHER_SLUG);
+  if (!hasOther) {
+    const maxTopOrder = normalized
+      .filter((c) => !c.parentId)
+      .reduce((max, c) => Math.max(max, c.order), -1);
+    normalized.push({
+      ...BUILTIN_OTHER_CATEGORY,
+      order: maxTopOrder + 1,
+    });
+  }
+  return normalized.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+export function mergeCategoriesForStorefront(
+  remoteCategories: CategoryItem[],
+  fallbackCategories: CategoryItem[] = DEFAULT_CATEGORIES
+): { categories: CategoryItem[]; usedFallback: boolean } {
+  if (!Array.isArray(remoteCategories) || remoteCategories.length === 0) {
+    return {
+      categories: ensureBuiltinOtherCategory(fallbackCategories),
+      usedFallback: true,
+    };
+  }
+  return {
+    categories: ensureBuiltinOtherCategory(remoteCategories),
+    usedFallback: false,
+  };
+}
+
+export function getTopLevelCategories(
+  all: CategoryItem[],
+  visibleOnly = false
+): CategoryItem[] {
+  return all
+    .filter((c) => !c.parentId && (!visibleOnly || c.visible !== false || c.id === BUILTIN_OTHER_SLUG))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+export function getSubcategoriesForParent(
+  all: CategoryItem[],
+  parentId: string,
+  visibleOnly = false
+): CategoryItem[] {
+  const pid = String(parentId || '').trim().toLowerCase();
+  if (!pid) return [];
+  return all
+    .filter((c) => c.parentId === pid && (!visibleOnly || c.visible !== false))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+export function resolveProductCategorySlug(
+  catSlug: string,
+  allCategories: CategoryItem[]
+): string {
+  const clean = String(catSlug || '').trim();
+  if (!clean) return BUILTIN_OTHER_SLUG;
+  const topExists = allCategories.some((c) => !c.parentId && c.id === clean);
+  return topExists ? clean : BUILTIN_OTHER_SLUG;
+}
+
+export function titleCaseFromSlug(slug: string): string {
+  return String(slug || '')
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+    .slice(0, 60) || 'Category';
+}
+
+export function extractMissingCategoriesFromProducts(
+  products: CatalogItem[],
+  existingCategories: CategoryItem[]
+): CategoryItem[] {
+  const normalizedExisting = ensureBuiltinOtherCategory(existingCategories);
+  const existingIds = new Set(normalizedExisting.filter((c) => !c.parentId).map((c) => c.id));
+  let nextOrder =
+    normalizedExisting
+      .filter((c) => !c.parentId && c.id !== BUILTIN_OTHER_SLUG)
+      .reduce((max, c) => Math.max(max, c.order), -1) + 1;
+
+  const created: CategoryItem[] = [];
+  for (const item of products) {
+    const rawCat = String(item?.cat || '').trim().toLowerCase();
+    if (!rawCat) continue;
+    const slug = slugifyCategorySlug(rawCat);
+    if (existingIds.has(slug)) continue;
+    existingIds.add(slug);
+    const knownMeta = CAT_BY_ID[slug];
+    created.push({
+      id: slug,
+      name: (knownMeta ? knownMeta.label : titleCaseFromSlug(slug)).slice(0, 60),
+      slug,
+      parentId: '',
+      order: nextOrder++,
+      visible: true,
+      icon: knownMeta ? knownMeta.icon : 'tag',
+    });
+  }
+  return created;
+}
+
+export function chunkArray<T>(items: T[], size = 400): T[][] {
+  const limit = Math.max(1, Math.min(500, size));
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += limit) {
+    chunks.push(items.slice(i, i + limit));
+  }
+  return chunks;
+}
+
 export function slugifyId(text: string, prefix = 'item'): string {
   const clean = String(text || '')
     .toLowerCase()
@@ -341,7 +679,8 @@ export function slugifyId(text: string, prefix = 'item'): string {
 
 export function validateCatalogItem(
   item: Partial<CatalogItem>,
-  mode: 'products' | 'builderParts'
+  mode: 'products' | 'builderParts',
+  validCategorySlugs?: Set<string>
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const id = String(item.id || '').trim();
@@ -360,12 +699,21 @@ export function validateCatalogItem(
   else if (brand.length > 120) errors.brand = 'Brand must be 120 characters or less.';
 
   const cat = String(item.cat || '').trim();
+  const isKnownCat = validCategorySlugs
+    ? validCategorySlugs.has(cat) || cat === BUILTIN_OTHER_SLUG
+    : Boolean(CAT_BY_ID[cat] || cat === BUILTIN_OTHER_SLUG);
   if (!cat) {
     errors.cat = 'Category is required.';
+  } else if (cat.length > 60) {
+    errors.cat = 'Category slug must be 60 characters or less.';
   } else if (mode === 'builderParts' && !isBuilderSlotCategory(cat)) {
     errors.cat = 'Builder part category must be one of cpu, motherboard, ram, gpu, ssd, cooler, psu, case.';
-  } else if (!CAT_BY_ID[cat]) {
+  } else if (!isKnownCat) {
     errors.cat = `Unknown category "${cat}".`;
+  }
+
+  if (item.subcategory && String(item.subcategory).trim().length > 60) {
+    errors.subcategory = 'Subcategory must be 60 characters or less.';
   }
 
   const price = Number(item.price);
@@ -429,7 +777,7 @@ export function prepareFirestorePayload(
   const n = normalizeCatalogItem(raw);
   const out: Record<string, unknown> = {
     id: n.id,
-    cat: n.cat,
+    cat: n.cat.slice(0, 60),
     brand: n.brand.slice(0, 120),
     name: n.name.slice(0, 240),
     price: Math.min(10000000, Math.max(0, Math.round(n.price))),
@@ -442,7 +790,7 @@ export function prepareFirestorePayload(
     tags: n.tags.map((s) => s.slice(0, 40)).slice(0, 12),
   };
 
-  if (n.subcategory) out.subcategory = n.subcategory.slice(0, 80);
+  if (n.subcategory) out.subcategory = n.subcategory.slice(0, 60);
   if (n.description) out.description = n.description.slice(0, 1999);
   if (n.img) out.img = n.img.slice(0, 1999);
   if (n.images && n.images.length) out.images = n.images.map((u) => u.slice(0, 1999)).slice(0, 12);

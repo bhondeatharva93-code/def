@@ -6,8 +6,8 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "cat": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "subcategory": { "type": "string", "maxLength": 80 },
+        "cat": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subcategory": { "type": "string", "maxLength": 60 },
         "brand": { "type": "string", "minLength": 1, "maxLength": 120 },
         "name": { "type": "string", "minLength": 1, "maxLength": 240 },
         "price": { "type": "number" },
@@ -47,7 +47,7 @@
           "type": "string",
           "enum": ["cpu", "motherboard", "ram", "gpu", "ssd", "cooler", "psu", "case"]
         },
-        "subcategory": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 60 },
         "brand": { "type": "string", "minLength": 1, "maxLength": 120 },
         "name": { "type": "string", "minLength": 1, "maxLength": 240 },
         "price": { "type": "number" },
@@ -206,6 +206,23 @@
         "updatedAt"
       ]
     },
+    "Category": {
+      "title": "Category",
+      "description": "Two-level storefront category or subcategory (top-level keeps shop slug as id; subcategory id is parentSlug-ownSlug).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 60 },
+        "order": { "type": "number" },
+        "visible": { "type": "boolean" },
+        "icon": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "parentId", "order", "visible"]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authorized admin panel user keyed by lowercase email.",
@@ -234,6 +251,10 @@
     "/builderParts/{partId}": {
       "schema": { "$ref": "#/entities/BuilderPart" },
       "description": "Publicly readable custom PC builder components; writable only by verified admins."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Publicly readable two-level storefront categories and subcategories; writable only by verified admins (built-in 'other' cannot be deleted or hidden)."
     },
     "/offers/{offerId}": {
       "schema": { "$ref": "#/entities/Offer" },

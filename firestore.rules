@@ -96,7 +96,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'cat', 'brand', 'name', 'price', 'mrp', 'stock', 'visible', 'specs', 'tags']) &&
         data.id == docId &&
         isValidId(data.id) &&
-        isStr(data.cat, 1, 40) &&
+        isStr(data.cat, 1, 60) &&
         isStr(data.brand, 1, 120) &&
         isStr(data.name, 1, 240) &&
         isValidMoney(data.price) &&
@@ -105,7 +105,7 @@ service cloud.firestore {
         data.visible is bool &&
         isBoundedList(data.specs, 30, 500) &&
         isBoundedList(data.tags, 12, 40) &&
-        (!('subcategory' in data) || isStr(data.subcategory, 0, 80)) &&
+        (!('subcategory' in data) || isStr(data.subcategory, 0, 60)) &&
         (!('featured' in data) || data.featured is bool) &&
         (!('sortOrder' in data) || isNum(data.sortOrder, -100000, 1000000)) &&
         (!('description' in data) || isStr(data.description, 0, 1999)) &&
@@ -151,6 +151,31 @@ service cloud.firestore {
           'socket', 'ramType', 'type', 'form', 'watt', 'tdp', 'igpu', 'sockets', 'supports',
           'createdAt', 'updatedAt'
         ]);
+    }
+
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'parentId', 'order', 'visible']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'slug', 'parentId', 'order', 'visible',
+          'icon', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == categoryId &&
+        isValidId(data.id) &&
+        isStr(data.name, 1, 60) &&
+        data.slug is string &&
+        data.slug.matches('^[a-z0-9-]{1,60}$') &&
+        data.parentId is string &&
+        (data.parentId == '' || data.parentId.matches('^[a-z0-9-]{1,60}$')) &&
+        (
+          (data.parentId == '' && data.id == data.slug) ||
+          (data.parentId != '' && data.id == data.parentId + '-' + data.slug)
+        ) &&
+        isNum(data.order, -1000, 100000) &&
+        data.visible is bool &&
+        (categoryId != 'other' || (data.visible == true && data.parentId == '' && data.slug == 'other')) &&
+        (!('icon' in data) || isStr(data.icon, 0, 40)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidOffer(data, offerId) {
@@ -488,6 +513,38 @@ service cloud.firestore {
         isVerifiedAdmin();
 
       allow delete: if isValidId(partId) && isVerifiedAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+
+      allow create: if isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        incoming().id == existing().id &&
+        incoming().slug == existing().slug &&
+        incoming().parentId == existing().parentId &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['visible', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'order', 'visible', 'icon', 'updatedAt'
+          ])
+        ) &&
+        isVerifiedAdmin();
+
+      allow delete: if isValidId(categoryId) &&
+        categoryId != 'other' &&
+        isVerifiedAdmin();
     }
 
     match /offers/{offerId} {

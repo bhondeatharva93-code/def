@@ -25,7 +25,7 @@
       return;
     }
 
-    const cat = PCS.catById[p.cat];
+    const cat = PCS.catById[p.cat] || PCS.catById.other || { id: p.cat || 'other', label: 'Other' };
     const use = p.use ? PCS.useById[p.use] : null;
     const off = PCS.discount(p);
     const prodDesc = p.name + ': ' + (p.specs || []).join(', ') + '.';
@@ -133,6 +133,11 @@
   renderProduct(true);
   if (PCS.onCatalogUpdate) {
     PCS.onCatalogUpdate(function () {
+      renderProduct(false);
+    });
+  }
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(function () {
       renderProduct(false);
     });
   }
