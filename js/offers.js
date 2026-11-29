@@ -84,28 +84,67 @@
   var esc = PCS.util.esc;
   var icon = PCS.icon;
 
-  PCS.ui.mount('offers', 'Offers & Deals');
+  PCS.ui.mount('offers');
 
-  var grid = $('#offers-grid');
-  if (grid) {
-    grid.innerHTML = OFFERS.map(function (item) {
-      return (
-        '<a class="offer-card" href="' + esc(item.href) + '">' +
-          '<div class="offer-card__media">' +
-            '<img src="' + esc(item.img) + '" alt="' + esc(item.alt) + '" loading="lazy" referrerpolicy="no-referrer" style="object-position:' + esc(item.objectPosition) + '" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">' +
-            '<div class="offer-card__fallback" hidden>' + icon(item.icon, 48) + '</div>' +
-          '</div>' +
-          '<div class="offer-card__body">' +
-            '<h2 class="offer-card__title">' + esc(item.title) + '</h2>' +
-            '<span class="offer-card__cta">View offers ' + icon('arrowRight', 16) + '</span>' +
-          '</div>' +
-        '</a>'
-      );
-    }).join('');
+  function renderOffers() {
+    var content = (PCS.site && PCS.site.content && PCS.site.content.offers) || {};
+    var head = $('.pagehead');
+    if (head) {
+      var ey = head.querySelector('.eyebrow');
+      var h1 = head.querySelector('h1');
+      var p = head.querySelector('p');
+      if (ey && content.eyebrow) ey.textContent = content.eyebrow;
+      if (h1 && content.heading) h1.textContent = content.heading;
+      if (p && content.intro) p.textContent = content.intro;
+    }
+
+    var ctaTitle = $('#h-offers-cta');
+    if (ctaTitle && content.closingLine) ctaTitle.textContent = content.closingLine;
+    var ctaSec = ctaTitle && ctaTitle.closest('section');
+    if (ctaSec) {
+      var primaryCta = ctaSec.querySelector('.btn--primary');
+      if (primaryCta && content.closingPrimaryCta) primaryCta.textContent = content.closingPrimaryCta;
+    }
+
+    var source = (PCS.offers && Array.isArray(PCS.offers))
+      ? PCS.offers
+      : (PCS.site && Array.isArray(PCS.site.offers) ? PCS.site.offers : OFFERS);
+
+    var grid = $('#offers-grid');
+    if (grid) {
+      grid.innerHTML = source
+        .filter(function (item) { return item && item.visible !== false; })
+        .slice()
+        .sort(function (a, b) { return (a.order || 0) - (b.order || 0); })
+        .map(function (item) {
+          return (
+            '<a class="offer-card" href="' + esc(item.href || '/shop?sort=discount') + '">' +
+              '<div class="offer-card__media">' +
+                '<img src="' + esc(item.img || '') + '" alt="' + esc(item.alt || item.title) + '" loading="lazy" referrerpolicy="no-referrer" style="object-position:' + esc(item.objectPosition || '50% 50%') + '" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">' +
+                '<div class="offer-card__fallback" hidden>' + icon(item.icon || 'tag', 48) + '</div>' +
+              '</div>' +
+              '<div class="offer-card__body">' +
+                '<h2 class="offer-card__title">' + esc(item.title) + '</h2>' +
+                '<span class="offer-card__cta">View offers ' + icon('arrowRight', 16) + '</span>' +
+              '</div>' +
+            '</a>'
+          );
+        }).join('');
+    }
+
+    var waBtn = $('#offers-wa');
+    if (waBtn) {
+      if (typeof PCS.wa === 'function') {
+        waBtn.href = PCS.wa(buildQuotationMessage());
+      }
+      if (content.closingSecondaryCta) {
+        waBtn.textContent = content.closingSecondaryCta;
+      }
+    }
   }
 
-  var waBtn = $('#offers-wa');
-  if (waBtn && typeof PCS.wa === 'function') {
-    waBtn.href = PCS.wa(buildQuotationMessage());
+  renderOffers();
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(renderOffers);
   }
 })(window.PCS = window.PCS || {});

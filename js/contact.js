@@ -78,46 +78,109 @@
 
   const { $, esc } = PCS.util;
   const ui = PCS.ui, icon = PCS.icon;
-  const contactCfg = PCS.contact || {
-    whatsappNumber: (PCS.config && PCS.config.whatsapp) || '917014443922',
-    phones: ['+91 7014443922', '+91 8852834882', '+91 7425961962'],
-    email: 'computergalaxysirohi@gmail.com',
-    mapsQuery: 'Iskon Plaza, Near Weblink Computer, Sirohi 307001, Rajasthan, India',
-    mapsEmbedUrl: ''
-  };
+  const COOLDOWN_KEY = 'cg.enquiry.lastSubmitAt';
+  const COOLDOWN_MS = 30000;
 
-  ui.mount('contact', 'Contact Us');
+  ui.mount('contact');
 
-  const infoEl = $('#contact-info');
-  if (infoEl) {
-    infoEl.innerHTML = `
-      <div>${icon('shield', 22)}<span>GST Registered Firm</span></div>
-      <div>${icon('user', 22)}<span>Owner: Ravi Kumar</span></div>
-      <div>${icon('receipt', 22)}<span>GSTIN: 08BYFPP8432H1Z3</span></div>
-      <div>${icon('pin', 22)}<span><strong>Our Store Address:</strong><br>Shop No. 26, 27, 28, 29, 30, 31, 32 &amp; 33,<br>Iskon Plaza, Near Weblink Computer,<br>Sirohi &ndash; 307001, Rajasthan, India.</span></div>
-      <div>${icon('phone', 22)}<span><strong>Call &amp; WhatsApp:</strong><br>${contactCfg.phones.map(p => `<a href="${esc(buildTelHref(p))}">${esc(p)}</a>`).join('<br>')}</span></div>
-      <div>${icon('mail', 22)}<span><strong>Email:</strong><br><a href="mailto:${esc(contactCfg.email)}">${esc(contactCfg.email)}</a></span></div>
-      <div>${icon('truck', 22)}<span>Delivery: All India Delivery Available</span></div>
-      <div>${icon('youtube', 22)}<span>YouTube | Facebook | Instagram: @weblinkittech</span></div>`;
+  function getLiveContactData() {
+    const cc = (PCS.site && PCS.site.content && PCS.site.content.contact) || {};
+    const st = (PCS.site && PCS.site.settings) || {};
+    const base = PCS.contact || {};
+    const phones = (Array.isArray(cc.phones) && cc.phones.length)
+      ? cc.phones
+      : (Array.isArray(base.phones) && base.phones.length ? base.phones : ['+91 7014443922', '+91 8852834882', '+91 7425961962']);
+    return {
+      eyebrow: cc.eyebrow || 'CONTACT US',
+      heading: cc.heading || 'We Are Here to Help You',
+      intro: cc.intro || 'Contact Computer Galaxy for custom PC builds, gaming computers, computer components, quotations, product enquiries and technical support.',
+      businessName: cc.businessName || 'COMPUTER GALAXY',
+      registrationLine: cc.registrationLine || 'GST Registered Firm',
+      owner: cc.owner || 'Owner: Ravi Kumar',
+      gstin: cc.gstin || 'GSTIN: 08BYFPP8432H1Z3',
+      addressTitle: cc.addressTitle || 'Our Store Address:',
+      addressLines: (Array.isArray(cc.addressLines) && cc.addressLines.length)
+        ? cc.addressLines
+        : [
+            'Shop No. 26, 27, 28, 29, 30, 31, 32 & 33,',
+            'Iskon Plaza, Near Weblink Computer,',
+            'Sirohi – 307001, Rajasthan, India.'
+          ],
+      phonesTitle: cc.phonesTitle || 'Call & WhatsApp:',
+      phones: phones,
+      emailTitle: cc.emailTitle || 'Email:',
+      email: cc.email || base.email || st.email || 'computergalaxysirohi@gmail.com',
+      deliveryLine: cc.deliveryLine || 'Delivery: All India Delivery Available',
+      socialHandle: cc.socialHandle || 'YouTube | Facebook | Instagram: @weblinkittech',
+      formTitle: cc.formTitle || 'Contact Form',
+      formNote: cc.formNote || 'After you press Submit Enquiry, choose WhatsApp or email to send it to us.',
+      whatsappNumber: st.whatsappNumber || base.whatsappNumber || (PCS.config && PCS.config.whatsapp) || '917014443922',
+      mapsQuery: st.mapsQuery || base.mapsQuery || 'Iskon Plaza, Near Weblink Computer, Sirohi 307001, Rajasthan, India',
+      mapsEmbedUrl: st.mapsEmbedUrl !== undefined ? st.mapsEmbedUrl : (base.mapsEmbedUrl || '')
+    };
   }
 
-  const actionsEl = $('#contact-actions');
-  if (actionsEl) {
-    const firstPhone = contactCfg.phones[0] || '+91 7014443922';
-    actionsEl.innerHTML = `
-      <a class="btn btn--primary" href="${esc(buildTelHref(firstPhone))}">Call Now</a>
-      <a class="btn btn--outline" href="${esc(buildWhatsAppHref(contactCfg.whatsappNumber, 'Hello Computer Galaxy, I need help with: '))}" target="_blank" rel="noopener noreferrer">WhatsApp Us</a>
-      <a class="btn btn--outline" href="mailto:${esc(contactCfg.email)}">Send Email</a>
-      <a class="btn btn--outline" href="${esc(buildDirectionsHref(contactCfg.mapsQuery))}" target="_blank" rel="noopener noreferrer">Get Directions</a>`;
+  let lastMapSig = '';
+
+  function renderContact() {
+    const data = getLiveContactData();
+
+    const head = $('.pagehead');
+    if (head) {
+      const ey = head.querySelector('.eyebrow');
+      const h1 = head.querySelector('h1');
+      const p = head.querySelector('p');
+      if (ey) ey.textContent = data.eyebrow;
+      if (h1) h1.textContent = data.heading;
+      if (p) p.textContent = data.intro;
+    }
+
+    const visitTitle = $('#h-visit');
+    if (visitTitle) visitTitle.textContent = data.businessName;
+
+    const infoEl = $('#contact-info');
+    if (infoEl) {
+      infoEl.innerHTML = `
+        <div>${icon('shield', 22)}<span>${esc(data.registrationLine)}</span></div>
+        <div>${icon('user', 22)}<span>${esc(data.owner)}</span></div>
+        <div>${icon('receipt', 22)}<span>${esc(data.gstin)}</span></div>
+        <div>${icon('pin', 22)}<span><strong>${esc(data.addressTitle)}</strong><br>${data.addressLines.map(esc).join('<br>')}</span></div>
+        <div>${icon('phone', 22)}<span><strong>${esc(data.phonesTitle)}</strong><br>${data.phones.map(p => `<a href="${esc(buildTelHref(p))}">${esc(p)}</a>`).join('<br>')}</span></div>
+        <div>${icon('mail', 22)}<span><strong>${esc(data.emailTitle)}</strong><br><a href="mailto:${esc(data.email)}">${esc(data.email)}</a></span></div>
+        <div>${icon('truck', 22)}<span>${esc(data.deliveryLine)}</span></div>
+        <div>${icon('youtube', 22)}<span>${esc(data.socialHandle)}</span></div>`;
+    }
+
+    const actionsEl = $('#contact-actions');
+    if (actionsEl) {
+      const firstPhone = data.phones[0] || '+91 7014443922';
+      actionsEl.innerHTML = `
+        <a class="btn btn--primary" href="${esc(buildTelHref(firstPhone))}">Call Now</a>
+        <a class="btn btn--outline" href="${esc(buildWhatsAppHref(data.whatsappNumber, 'Hello Computer Galaxy, I need help with: '))}" target="_blank" rel="noopener noreferrer">WhatsApp Us</a>
+        <a class="btn btn--outline" href="mailto:${esc(data.email)}">Send Email</a>
+        <a class="btn btn--outline" href="${esc(buildDirectionsHref(data.mapsQuery))}" target="_blank" rel="noopener noreferrer">Get Directions</a>`;
+    }
+
+    const mapEl = $('#contact-map');
+    const nextMapSig = data.mapsQuery + '|' + data.mapsEmbedUrl;
+    if (mapEl && nextMapSig !== lastMapSig) {
+      lastMapSig = nextMapSig;
+      mapEl.innerHTML = `<iframe title="${esc(data.businessName)} store location" src="${esc(buildMapEmbedUrl(data.mapsQuery, data.mapsEmbedUrl))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+    }
+    const openMapsEl = $('#open-maps');
+    if (openMapsEl) {
+      openMapsEl.href = buildOpenMapsHref(data.mapsQuery);
+    }
+
+    const reqHead = $('#h-req');
+    if (reqHead) reqHead.textContent = data.formTitle;
+    const reqNote = $('#req-form .note');
+    if (reqNote) reqNote.textContent = data.formNote;
   }
 
-  const mapEl = $('#contact-map');
-  if (mapEl) {
-    mapEl.innerHTML = `<iframe title="Computer Galaxy store location in Sirohi" src="${esc(buildMapEmbedUrl(contactCfg.mapsQuery, contactCfg.mapsEmbedUrl))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
-  }
-  const openMapsEl = $('#open-maps');
-  if (openMapsEl) {
-    openMapsEl.href = buildOpenMapsHref(contactCfg.mapsQuery);
+  renderContact();
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(renderContact);
   }
 
   const form = $('#req-form'), done = $('#req-done');
@@ -134,8 +197,21 @@
     return out;
   }
 
-  form.addEventListener('submit', e => {
+  function showCompletionPanel(values) {
+    const data = getLiveContactData();
+    const message = buildEnquiryMessage(values);
+    $('#send-wa').href = buildWhatsAppHref(data.whatsappNumber, message);
+    $('#send-mail').href = 'mailto:' + data.email + '?subject=' + encodeURIComponent('Enquiry from website') + '&body=' + encodeURIComponent(message);
+    form.hidden = true;
+    done.hidden = false;
+    $('#send-wa').focus();
+  }
+
+  form.addEventListener('submit', async e => {
     e.preventDefault();
+    const rateEl = $('#fe-rate');
+    if (rateEl) rateEl.textContent = '';
+
     const values = readValues();
     const check = validateEnquiry(values);
     let firstInvalid = null;
@@ -154,12 +230,56 @@
       return;
     }
 
-    const message = buildEnquiryMessage(values);
-    $('#send-wa').href = buildWhatsAppHref(contactCfg.whatsappNumber, message);
-    $('#send-mail').href = 'mailto:' + contactCfg.email + '?subject=' + encodeURIComponent('Enquiry from website') + '&body=' + encodeURIComponent(message);
-    form.hidden = true;
-    done.hidden = false;
-    $('#send-wa').focus();
+    // Hidden honeypot: silently show confirmation without saving spam to Firestore
+    const trap = $('#f-company');
+    if (trap && String(trap.value || '').trim().length > 0) {
+      showCompletionPanel(values);
+      return;
+    }
+
+    // Enforce max 1 submission per 30 seconds per browser
+    const now = Date.now();
+    let lastAt = 0;
+    try {
+      lastAt = Number(localStorage.getItem(COOLDOWN_KEY) || '0');
+    } catch (err) { /* ignore storage errors */ }
+    if (lastAt && now - lastAt < COOLDOWN_MS) {
+      const waitSec = Math.max(1, Math.ceil((COOLDOWN_MS - (now - lastAt)) / 1000));
+      if (rateEl) rateEl.textContent = `Please wait ${waitSec} second${waitSec === 1 ? '' : 's'} before submitting another enquiry.`;
+      return;
+    }
+
+    try {
+      localStorage.setItem(COOLDOWN_KEY, String(now));
+    } catch (err) { /* ignore storage errors */ }
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      if (PCS.api && typeof PCS.api.submitEnquiry === 'function') {
+        const cleanPhone = String(values.phone || '').trim().replace(/[\s-]/g, '');
+        await Promise.race([
+          PCS.api.submitEnquiry({
+            name: String(values.name || '').trim(),
+            mobile: cleanPhone,
+            email: String(values.email || '').trim(),
+            cityState: String(values.city || '').trim(),
+            pinCode: String(values.pin || '').trim(),
+            pcConfig: String(values.config || '').trim(),
+            budget: String(values.budget || '').trim(),
+            message: String(values.msg || '').trim()
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Enquiry timeout')), 6000))
+        ]);
+      }
+    } catch (err) {
+      console.warn('[enquiry] Could not save to Firestore; falling back to WhatsApp/Email options:', err);
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+
+    showCompletionPanel(values);
   });
 
   $('#req-edit').addEventListener('click', () => {

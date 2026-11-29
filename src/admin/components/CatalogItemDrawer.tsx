@@ -15,6 +15,7 @@ import {
   slugifyId,
   validateCatalogItem,
 } from '../../data/catalogHelpers';
+import { CloudinaryRuntimeConfig } from '../../config/images';
 import { saveCatalogDoc } from '../../data/adminApi';
 import { ImageField } from './ImageField';
 
@@ -24,6 +25,7 @@ interface CatalogItemDrawerProps {
   initialItem: CatalogItem | null;
   isNew: boolean;
   compatPools: CompatOptionPools;
+  cloudinaryConfig?: CloudinaryRuntimeConfig;
   onCloseRequest: (isDirty: boolean, forceClose: () => void) => void;
   onSaved: (saved: CatalogItem, wasNew: boolean) => Promise<void>;
 }
@@ -185,6 +187,7 @@ export function CatalogItemDrawer({
   initialItem,
   isNew,
   compatPools,
+  cloudinaryConfig,
   onCloseRequest,
   onSaved,
 }: CatalogItemDrawerProps) {
@@ -728,6 +731,7 @@ export function CatalogItemDrawer({
               img={draft.img || ''}
               images={draft.images || []}
               error={errors.img}
+              cloudinaryConfig={cloudinaryConfig}
               onChange={(nextImg, nextImages) => updateDraft({ img: nextImg, images: nextImages })}
             />
           </div>

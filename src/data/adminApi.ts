@@ -24,13 +24,42 @@ import {
   handleFirestoreError,
   testConnection,
 } from '../config/firebase';
-import { clearCatalogCache } from './api';
+import { clearCatalogCache, clearSiteDataCache } from './api';
 import {
   CatalogItem,
   normalizeCatalogItem,
   prepareFirestorePayload,
 } from './catalogHelpers';
 import { SEED_BUILDER_PARTS, SEED_STOREFRONT_PRODUCTS } from './seedCatalog';
+import {
+  BannerItem,
+  DEFAULT_BANNERS,
+  DEFAULT_OFFERS,
+  DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_SETTINGS,
+  EnquiryItem,
+  EnquiryStatus,
+  OfferItem,
+  SiteContentBundle,
+  SiteSettings,
+} from './siteDefaults';
+import {
+  BackupPreviewSummary,
+  extractYoutubeIdFromUrl,
+  normalizeAboutContent,
+  normalizeBannerItem,
+  normalizeContactContent,
+  normalizeContentBundle,
+  normalizeEnquiryItem,
+  normalizeHomeContent,
+  normalizeOfferItem,
+  normalizeOffersContent,
+  normalizeSiteSettings,
+  prepareBannerPayload,
+  prepareOfferPayload,
+  prepareSiteSettingsPayload,
+  toTimestampMs,
+} from './siteHelpers';
 
 export interface AdminUserRecord {
   email: string;
@@ -387,15 +416,318 @@ export async function importCatalogBatch(
   }
 }
 
+/* ---------- Offers CRUD ---------- */
+export async function fetchAllOffers(): Promise<OfferItem[]> {
+  try {
+    const snap = await getDocs(collection(db, 'offers'));
+    if (!snap || snap.empty) {
+      return [];
+    }
+    return snap.docs
+      .map((d, idx) => normalizeOfferItem({ ...(d.data() || {}), id: d.id }, idx))
+      .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'offers');
+  }
+}
+
+export async function saveOffer(
+  offer: OfferItem,
+  existingCreatedAt?: unknown
+): Promise<void> {
+  const path = `offers/${offer.id}`;
+  const ref = doc(db, 'offers', offer.id);
+  const payload = prepareOfferPayload(offer);
+
+  try {
+    let createdAtToKeep = existingCreatedAt;
+    let isUpdate = Boolean(existingCreatedAt);
+
+    if (!isUpdate) {
+      const current = await getDoc(ref);
+      if (current.exists()) {
+        isUpdate = true;
+        createdAtToKeep = current.data()?.createdAt;
+      }
+    }
+
+    if (isUpdate) {
+      await setDoc(ref, {
+        ...payload,
+        ...(createdAtToKeep ? { createdAt: createdAtToKeep } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function reorderOffersBatch(orderedOffers: OfferItem[]): Promise<void> {
+  if (!orderedOffers.length) return;
+  try {
+    const batch = writeBatch(db);
+    orderedOffers.forEach((offer, idx) => {
+      batch.update(doc(db, 'offers', offer.id), {
+        order: idx,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, 'offers');
+  }
+}
+
+export async function toggleOfferVisibility(id: string, visible: boolean): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'offers', id), {
+      visible,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `offers/${id}`);
+  }
+}
+
+export async function deleteOffer(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'offers', id));
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `offers/${id}`);
+  }
+}
+
+/* ---------- Promotional Banners CRUD ---------- */
+export async function fetchAllBanners(): Promise<BannerItem[]> {
+  try {
+    const snap = await getDocs(collection(db, 'banners'));
+    if (!snap || snap.empty) {
+      return [];
+    }
+    return snap.docs
+      .map((d, idx) => normalizeBannerItem({ ...(d.data() || {}), id: d.id }, idx))
+      .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'banners');
+  }
+}
+
+export async function saveBanner(
+  banner: BannerItem,
+  existingCreatedAt?: unknown
+): Promise<void> {
+  const path = `banners/${banner.id}`;
+  const ref = doc(db, 'banners', banner.id);
+  const payload = prepareBannerPayload(banner);
+
+  try {
+    let createdAtToKeep = existingCreatedAt;
+    let isUpdate = Boolean(existingCreatedAt);
+
+    if (!isUpdate) {
+      const current = await getDoc(ref);
+      if (current.exists()) {
+        isUpdate = true;
+        createdAtToKeep = current.data()?.createdAt;
+      }
+    }
+
+    if (isUpdate) {
+      await setDoc(ref, {
+        ...payload,
+        ...(createdAtToKeep ? { createdAt: createdAtToKeep } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function toggleBannerEnabled(id: string, enabled: boolean): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'banners', id), {
+      enabled,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `banners/${id}`);
+  }
+}
+
+export async function reorderBannersBatch(orderedBanners: BannerItem[]): Promise<void> {
+  if (!orderedBanners.length) return;
+  try {
+    const batch = writeBatch(db);
+    orderedBanners.forEach((banner, idx) => {
+      batch.update(doc(db, 'banners', banner.id), {
+        order: idx,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, 'banners');
+  }
+}
+
+export async function deleteBanner(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'banners', id));
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `banners/${id}`);
+  }
+}
+
+/* ---------- Enquiries CRUD ---------- */
+export async function fetchAllEnquiries(): Promise<EnquiryItem[]> {
+  try {
+    const snap = await getDocs(collection(db, 'enquiries'));
+    if (!snap || snap.empty) {
+      return [];
+    }
+    return snap.docs
+      .map((d) => normalizeEnquiryItem({ ...(d.data() || {}), id: d.id }))
+      .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'enquiries');
+  }
+}
+
+export async function updateEnquiry(
+  id: string,
+  updates: { status: EnquiryStatus; note: string }
+): Promise<void> {
+  const path = `enquiries/${id}`;
+  try {
+    await updateDoc(doc(db, 'enquiries', id), {
+      status: updates.status,
+      note: updates.note.trim().slice(0, 1999),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteEnquiry(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'enquiries', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `enquiries/${id}`);
+  }
+}
+
+/* ---------- Site Content & Site Settings ---------- */
+export async function fetchSiteContentAndSettings(): Promise<{
+  content: SiteContentBundle;
+  settings: SiteSettings;
+}> {
+  try {
+    const [homeSnap, aboutSnap, contactSnap, offersSnap, siteSnap] = await Promise.all([
+      getDoc(doc(db, 'content', 'home')),
+      getDoc(doc(db, 'content', 'about')),
+      getDoc(doc(db, 'content', 'contact')),
+      getDoc(doc(db, 'content', 'offers')),
+      getDoc(doc(db, 'settings', 'site')),
+    ]);
+
+    const content = normalizeContentBundle({
+      home: homeSnap.exists() ? (homeSnap.data() as SiteContentBundle['home']) : {},
+      about: aboutSnap.exists() ? (aboutSnap.data() as SiteContentBundle['about']) : {},
+      contact: contactSnap.exists() ? (contactSnap.data() as SiteContentBundle['contact']) : {},
+      offers: offersSnap.exists() ? (offersSnap.data() as SiteContentBundle['offers']) : {},
+    });
+
+    const settings = normalizeSiteSettings(
+      siteSnap.exists() ? (siteSnap.data() as Partial<SiteSettings>) : DEFAULT_SITE_SETTINGS
+    );
+
+    return { content, settings };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'content/settings');
+  }
+}
+
+export async function saveSiteContentDoc<K extends keyof SiteContentBundle>(
+  pageKey: K,
+  data: SiteContentBundle[K]
+): Promise<void> {
+  const path = `content/${pageKey}`;
+  const clean =
+    pageKey === 'home'
+      ? normalizeHomeContent(data as SiteContentBundle['home'])
+      : pageKey === 'about'
+      ? normalizeAboutContent(data as SiteContentBundle['about'])
+      : pageKey === 'contact'
+      ? normalizeContactContent(data as SiteContentBundle['contact'])
+      : normalizeOffersContent(data as SiteContentBundle['offers']);
+
+  try {
+    await setDoc(doc(db, 'content', pageKey), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveSiteSettingsDoc(settings: SiteSettings): Promise<void> {
+  const payload = prepareSiteSettingsPayload(settings);
+  try {
+    await setDoc(doc(db, 'settings', 'site'), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+    clearSiteDataCache();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'settings/site');
+  }
+}
+
+/* ---------- Import Current Data & Backup / Restore ---------- */
 export async function importSeedDataToFirestore(overwriteExisting: boolean): Promise<{
   productsWritten: number;
   partsWritten: number;
+  offersWritten: number;
+  bannersWritten: number;
+  contentDocsWritten: number;
+  settingsWritten: number;
 }> {
-  const existingProducts = await fetchAllCollectionDocs('products');
-  const existingParts = await fetchAllCollectionDocs('builderParts');
+  const [existingProducts, existingParts, existingOffers, existingBanners] = await Promise.all([
+    fetchAllCollectionDocs('products'),
+    fetchAllCollectionDocs('builderParts'),
+    fetchAllOffers(),
+    fetchAllBanners(),
+  ]);
 
   const prodMap = new Map(existingProducts.map((p) => [p.id, p]));
   const partMap = new Map(existingParts.map((p) => [p.id, p]));
+  const offerMap = new Map(existingOffers.map((o) => [o.id, o]));
+  const bannerMap = new Map(existingBanners.map((b) => [b.id, b]));
 
   const productsToWrite = overwriteExisting
     ? SEED_STOREFRONT_PRODUCTS
@@ -403,15 +735,85 @@ export async function importSeedDataToFirestore(overwriteExisting: boolean): Pro
   const partsToWrite = overwriteExisting
     ? SEED_BUILDER_PARTS
     : SEED_BUILDER_PARTS.filter((p) => !partMap.has(p.id));
+  const offersToWrite = overwriteExisting
+    ? DEFAULT_OFFERS
+    : DEFAULT_OFFERS.filter((o) => !offerMap.has(o.id));
+  const bannersToWrite = overwriteExisting
+    ? DEFAULT_BANNERS
+    : DEFAULT_BANNERS.filter((b) => !bannerMap.has(b.id));
 
   await importCatalogBatch('products', productsToWrite, prodMap);
   await importCatalogBatch('builderParts', partsToWrite, partMap);
-  clearCatalogCache();
 
-  return {
-    productsWritten: productsToWrite.length,
-    partsWritten: partsToWrite.length,
-  };
+  try {
+    if (offersToWrite.length) {
+      const offerBatch = writeBatch(db);
+      offersToWrite.forEach((offer) => {
+        const ref = doc(db, 'offers', offer.id);
+        const existing = offerMap.get(offer.id);
+        offerBatch.set(ref, {
+          ...prepareOfferPayload(offer),
+          ...(existing?.createdAt ? { createdAt: existing.createdAt } : { createdAt: serverTimestamp() }),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await offerBatch.commit();
+    }
+
+    if (bannersToWrite.length) {
+      const bannerBatch = writeBatch(db);
+      bannersToWrite.forEach((banner) => {
+        const ref = doc(db, 'banners', banner.id);
+        const existing = bannerMap.get(banner.id);
+        bannerBatch.set(ref, {
+          ...prepareBannerPayload(banner),
+          ...(existing?.createdAt ? { createdAt: existing.createdAt } : { createdAt: serverTimestamp() }),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await bannerBatch.commit();
+    }
+
+    const contentKeys: Array<keyof SiteContentBundle> = ['home', 'about', 'contact', 'offers'];
+    let contentDocsWritten = 0;
+    for (const k of contentKeys) {
+      const ref = doc(db, 'content', k);
+      if (!overwriteExisting) {
+        const snap = await getDoc(ref);
+        if (snap.exists()) continue;
+      }
+      await setDoc(ref, {
+        ...DEFAULT_SITE_CONTENT[k],
+        updatedAt: serverTimestamp(),
+      });
+      contentDocsWritten += 1;
+    }
+
+    let settingsWritten = 0;
+    const settingsRef = doc(db, 'settings', 'site');
+    const settingsSnap = overwriteExisting ? null : await getDoc(settingsRef);
+    if (overwriteExisting || !settingsSnap || !settingsSnap.exists()) {
+      await setDoc(settingsRef, {
+        ...prepareSiteSettingsPayload(DEFAULT_SITE_SETTINGS),
+        updatedAt: serverTimestamp(),
+      });
+      settingsWritten = 1;
+    }
+
+    clearCatalogCache();
+    clearSiteDataCache();
+
+    return {
+      productsWritten: productsToWrite.length,
+      partsWritten: partsToWrite.length,
+      offersWritten: offersToWrite.length,
+      bannersWritten: bannersToWrite.length,
+      contentDocsWritten,
+      settingsWritten,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'seed-import');
+  }
 }
 
 export async function fetchAdmins(): Promise<AdminUserRecord[]> {
@@ -490,16 +892,138 @@ export async function removeAdminEditor(emailRaw: string): Promise<void> {
 }
 
 export async function exportFullBackupJson(includeAdmins: boolean): Promise<Record<string, unknown>> {
-  const [products, builderParts] = await Promise.all([
+  const [products, builderParts, offers, banners, siteBundle, enquiries] = await Promise.all([
     fetchAllCollectionDocs('products'),
     fetchAllCollectionDocs('builderParts'),
+    fetchAllOffers(),
+    fetchAllBanners(),
+    fetchSiteContentAndSettings(),
+    fetchAllEnquiries().catch(() => []),
   ]);
   const admins = includeAdmins ? await fetchAdmins().catch(() => []) : [];
   return {
     exportedAt: new Date().toISOString(),
-    store: 'Computer Galaxy',
+    store: siteBundle.settings.brandName || 'Computer Galaxy',
+    youtubeId: extractYoutubeIdFromUrl(siteBundle.settings.youtubeUrl),
     products,
     builderParts,
+    offers,
+    banners,
+    content: siteBundle.content,
+    settings: siteBundle.settings,
+    enquiries,
     admins,
   };
+}
+
+export async function restoreBackupToFirestore(
+  summary: BackupPreviewSummary
+): Promise<{
+  productsWritten: number;
+  partsWritten: number;
+  offersWritten: number;
+  bannersWritten: number;
+  contentWritten: number;
+  settingsWritten: number;
+}> {
+  if (!summary.valid) {
+    throw new Error(summary.error || 'Backup file is invalid.');
+  }
+
+  let productsWritten = 0;
+  let partsWritten = 0;
+  let offersWritten = 0;
+  let bannersWritten = 0;
+  let contentWritten = 0;
+  let settingsWritten = 0;
+
+  if (summary.products.length) {
+    const existing = await fetchAllCollectionDocs('products');
+    const res = await importCatalogBatch(
+      'products',
+      summary.products,
+      new Map(existing.map((p) => [p.id, p]))
+    );
+    productsWritten = res.created + res.updated;
+  }
+
+  if (summary.builderParts.length) {
+    const existing = await fetchAllCollectionDocs('builderParts');
+    const res = await importCatalogBatch(
+      'builderParts',
+      summary.builderParts,
+      new Map(existing.map((p) => [p.id, p]))
+    );
+    partsWritten = res.created + res.updated;
+  }
+
+  try {
+    if (summary.offers.length) {
+      const existingOffers = await fetchAllOffers();
+      const existingOfferMap = new Map(existingOffers.map((o) => [o.id, o]));
+      const CHUNK = 350;
+      for (let i = 0; i < summary.offers.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        summary.offers.slice(i, i + CHUNK).forEach((offer) => {
+          const ref = doc(db, 'offers', offer.id);
+          const prev = existingOfferMap.get(offer.id);
+          batch.set(ref, {
+            ...prepareOfferPayload(offer),
+            ...(prev?.createdAt ? { createdAt: prev.createdAt } : { createdAt: serverTimestamp() }),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+      offersWritten = summary.offers.length;
+    }
+
+    if (summary.banners && summary.banners.length) {
+      const existingBanners = await fetchAllBanners();
+      const existingBannerMap = new Map(existingBanners.map((b) => [b.id, b]));
+      const CHUNK = 350;
+      for (let i = 0; i < summary.banners.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        summary.banners.slice(i, i + CHUNK).forEach((banner) => {
+          const ref = doc(db, 'banners', banner.id);
+          const prev = existingBannerMap.get(banner.id);
+          batch.set(ref, {
+            ...prepareBannerPayload(banner),
+            ...(prev?.createdAt ? { createdAt: prev.createdAt } : { createdAt: serverTimestamp() }),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+      bannersWritten = summary.banners.length;
+    }
+
+    const contentKeys = ['home', 'about', 'contact', 'offers'] as const;
+    for (const k of contentKeys) {
+      const entry = summary.content[k];
+      if (entry) {
+        await saveSiteContentDoc(k, entry as SiteContentBundle[typeof k]);
+        contentWritten += 1;
+      }
+    }
+
+    if (summary.settings) {
+      await saveSiteSettingsDoc(summary.settings);
+      settingsWritten = 1;
+    }
+
+    clearCatalogCache();
+    clearSiteDataCache();
+
+    return {
+      productsWritten,
+      partsWritten,
+      offersWritten,
+      bannersWritten,
+      contentWritten,
+      settingsWritten,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'backup-restore');
+  }
 }

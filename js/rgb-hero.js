@@ -116,34 +116,51 @@
     );
   }
 
-  root.innerHTML =
-    '<div class="hero-banner">' +
-      '<div class="hero-banner__media">' +
-        '<img class="hero-banner__img" src="' + esc(heroImg) + '" alt="Custom gaming and creator desktop PCs on a dark studio surface" referrerpolicy="no-referrer" onerror="this.hidden=true;">' +
-        '<div class="hero-banner__scrim" aria-hidden="true"></div>' +
-      '</div>' +
-      '<div class="wrap hero-banner__inner">' +
-        '<span class="eyebrow">POWERFUL PERFORMANCE · GENUINE PRODUCTS · TRUSTED SERVICE</span>' +
-        '<h1 class="hero-banner__title">Build Your Dream PC with Computer Galaxy</h1>' +
-        '<p class="hero-banner__sub">Welcome to Computer Galaxy, your trusted destination for custom-built computers, gaming PCs, professional workstations, laptops, computer components and accessories.</p>' +
-        '<div class="btn-row hero-banner__ctas">' +
-          '<a class="btn btn--primary" href="/shop">Shop Now</a>' +
-          '<a class="btn btn--outline-white" href="/build">Build Your Custom PC</a>' +
+  function getHeroCopy() {
+    var h = (PCS.site && PCS.site.content && PCS.site.content.home) || {};
+    return {
+      eyebrow: h.heroEyebrow || 'POWERFUL PERFORMANCE · GENUINE PRODUCTS · TRUSTED SERVICE',
+      title: h.heroTitle || 'Build Your Dream PC with Computer Galaxy',
+      subtitle: h.heroSubtitle || 'Welcome to Computer Galaxy, your trusted destination for custom-built computers, gaming PCs, professional workstations, laptops, computer components and accessories.',
+      primaryCta: h.heroPrimaryCta || 'Shop Now',
+      secondaryCta: h.heroSecondaryCta || 'Build Your Custom PC'
+    };
+  }
+
+  function renderBanner() {
+    featured = selectFeaturedPcs(PCS.products);
+    activeIndex = 0;
+    var hc = getHeroCopy();
+
+    root.innerHTML =
+      '<div class="hero-banner">' +
+        '<div class="hero-banner__media">' +
+          '<img class="hero-banner__img" src="' + esc(heroImg) + '" alt="Custom gaming and creator desktop PCs on a dark studio surface" referrerpolicy="no-referrer" onerror="this.hidden=true;">' +
+          '<div class="hero-banner__scrim" aria-hidden="true"></div>' +
         '</div>' +
-        (featured.length
-          ? '<div class="hero-spot-wrap">' +
-              '<div id="hero-spot-slot">' + slideHtml(featured[0]) + '</div>' +
-              (featured.length > 1
-                ? '<div class="hero-spot-dots" role="group" aria-label="Featured builds">' +
-                    featured.map(function (p, i) {
-                      return '<button class="hero-spot-dot" type="button" data-slide="' + i + '" aria-label="Show ' + esc(p.name) + '" aria-current="' + (i === 0 ? 'true' : 'false') + '"></button>';
-                    }).join('') +
-                  '</div>'
-                : '') +
-            '</div>'
-          : '') +
-      '</div>' +
-    '</div>';
+        '<div class="wrap hero-banner__inner">' +
+          '<span class="eyebrow">' + esc(hc.eyebrow) + '</span>' +
+          '<h1 class="hero-banner__title">' + esc(hc.title) + '</h1>' +
+          '<p class="hero-banner__sub">' + esc(hc.subtitle) + '</p>' +
+          '<div class="btn-row hero-banner__ctas">' +
+            '<a class="btn btn--primary" href="/shop">' + esc(hc.primaryCta) + '</a>' +
+            '<a class="btn btn--outline-white" href="/build">' + esc(hc.secondaryCta) + '</a>' +
+          '</div>' +
+          (featured.length
+            ? '<div class="hero-spot-wrap">' +
+                '<div id="hero-spot-slot">' + slideHtml(featured[0]) + '</div>' +
+                (featured.length > 1
+                  ? '<div class="hero-spot-dots" role="group" aria-label="Featured builds">' +
+                      featured.map(function (p, i) {
+                        return '<button class="hero-spot-dot" type="button" data-slide="' + i + '" aria-label="Show ' + esc(p.name) + '" aria-current="' + (i === 0 ? 'true' : 'false') + '"></button>';
+                      }).join('') +
+                    '</div>'
+                  : '') +
+              '</div>'
+            : '') +
+        '</div>' +
+      '</div>';
+  }
 
   function renderSlide(idx) {
     if (!featured.length) return;
@@ -180,5 +197,19 @@
     }
   });
 
+  renderBanner();
   startAuto();
+
+  if (typeof PCS.onSiteUpdate === 'function') {
+    PCS.onSiteUpdate(function () {
+      renderBanner();
+      startAuto();
+    });
+  }
+  if (typeof PCS.onCatalogUpdate === 'function') {
+    PCS.onCatalogUpdate(function () {
+      renderBanner();
+      startAuto();
+    });
+  }
 })(window.PCS = window.PCS || {});

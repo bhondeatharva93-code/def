@@ -7,12 +7,21 @@
   ui.mount('home');
   const monthly = price => emi(price, 12, cfg.emi.annualInterestPct);
 
-  /* ---------- Hero proof points ---------- */
-  $('#proof').innerHTML = [
-    'Genuine & Quality Products',
-    'Customized Intel & AMD PC Builds',
-    'Product Warranty & Support'
-  ].map(t => `<li>${icon('checkcircle', 18)}<span>${esc(t)}</span></li>`).join('');
+  function getHomeContent() {
+    return (PCS.site && PCS.site.content && PCS.site.content.home) || {};
+  }
+
+  function drawProofPoints() {
+    const h = getHomeContent();
+    const pts = Array.isArray(h.finderProofPoints) && h.finderProofPoints.length
+      ? h.finderProofPoints
+      : ['Genuine & Quality Products', 'Customized Intel & AMD PC Builds', 'Product Warranty & Support'];
+    const proofEl = $('#proof');
+    if (proofEl) {
+      proofEl.innerHTML = pts.map(t => `<li>${icon('checkcircle', 18)}<span>${esc(t)}</span></li>`).join('');
+    }
+  }
+  drawProofPoints();
 
   /* ---------- PC finder (use + budget -> best prebuilt PC that fits) ---------- */
   let pcs = PCS.products.filter(p => p.cat === 'prebuilt' && p.stock);
@@ -205,18 +214,170 @@
   }
   drawRecent();
 
+  function syncHomeSections() {
+    const h = getHomeContent();
+    const quoteHref = PCS.wa('Hello Computer Galaxy, I would like a quotation. My requirement: \nMy budget: ');
+
+    const finderCopy = $('.hero__copy');
+    if (finderCopy) {
+      const ey = finderCopy.querySelector('.eyebrow');
+      const ti = finderCopy.querySelector('.hero__title');
+      const pd = finderCopy.querySelector('p');
+      const c1 = finderCopy.querySelector('.btn--primary');
+      const c2 = $('#finder-wa');
+      if (ey && h.finderEyebrow) ey.textContent = h.finderEyebrow;
+      if (ti && h.finderTitle) ti.textContent = h.finderTitle;
+      if (pd && h.finderDescription) pd.textContent = h.finderDescription;
+      if (c1 && h.finderPrimaryCta) c1.textContent = h.finderPrimaryCta;
+      if (c2) {
+        c2.href = quoteHref;
+        if (h.finderSecondaryCta) c2.textContent = h.finderSecondaryCta;
+      }
+    }
+
+    const catSec = $('#h-cats') && $('#h-cats').closest('section');
+    if (catSec) {
+      const ey = catSec.querySelector('.eyebrow');
+      const ti = $('#h-cats');
+      const mo = catSec.querySelector('.more');
+      if (ey && h.categoriesEyebrow) ey.textContent = h.categoriesEyebrow;
+      if (ti && h.categoriesTitle) ti.textContent = h.categoriesTitle;
+      if (mo && h.categoriesLinkText) mo.textContent = h.categoriesLinkText;
+    }
+
+    const bestSec = $('#h-best') && $('#h-best').closest('section');
+    if (bestSec) {
+      const ey = bestSec.querySelector('.eyebrow');
+      const ti = $('#h-best');
+      const pd = bestSec.querySelector('.block__head p');
+      if (ey && h.bestEyebrow) ey.textContent = h.bestEyebrow;
+      if (ti && h.bestTitle) ti.textContent = h.bestTitle;
+      if (pd && h.bestSubtitle) pd.textContent = h.bestSubtitle;
+    }
+
+    const dealSec = $('#h-deals') && $('#h-deals').closest('section');
+    if (dealSec) {
+      const ey = dealSec.querySelector('.eyebrow');
+      const ti = $('#h-deals');
+      const pd = dealSec.querySelector('.block__head p');
+      const mo = dealSec.querySelector('.more');
+      if (ey && h.dealsEyebrow) ey.textContent = h.dealsEyebrow;
+      if (ti && h.dealsTitle) ti.textContent = h.dealsTitle;
+      if (pd && h.dealsSubtitle) pd.textContent = h.dealsSubtitle;
+      if (mo && h.dealsLinkText) mo.textContent = h.dealsLinkText;
+    }
+
+    const buildSec = $('#h-build') && $('#h-build').closest('section');
+    if (buildSec) {
+      const ey = buildSec.querySelector('.eyebrow');
+      const ti = $('#h-build');
+      const pd = buildSec.querySelector('.banner__copy p');
+      const b1 = buildSec.querySelector('.banner__copy .btn--primary');
+      const b2 = $('#build-wa');
+      if (ey && h.builderEyebrow) ey.textContent = h.builderEyebrow;
+      if (ti && h.builderTitle) ti.textContent = h.builderTitle;
+      if (pd && h.builderDescription) pd.textContent = h.builderDescription;
+      if (b1 && h.builderPrimaryCta) b1.textContent = h.builderPrimaryCta;
+      if (b2) {
+        b2.href = quoteHref;
+        if (h.builderSecondaryCta) b2.textContent = h.builderSecondaryCta;
+      }
+    }
+
+    const factsSec = $('#h-facts') && $('#h-facts').closest('section');
+    if (factsSec) {
+      const ey = factsSec.querySelector('.eyebrow');
+      const ti = $('#h-facts');
+      const pd = factsSec.querySelector('.block__head p');
+      if (ey && h.specialitiesEyebrow) ey.textContent = h.specialitiesEyebrow;
+      if (ti && h.specialitiesTitle) ti.textContent = h.specialitiesTitle;
+      if (pd && h.specialitiesDescription) pd.textContent = h.specialitiesDescription;
+    }
+    const specsList = Array.isArray(h.specialities) && h.specialities.length ? h.specialities : (cfg.specialities || []);
+    $('#facts').innerHTML = specsList.map(c => `<li class="panel speciality-card">${icon(c.icon, 22)}<strong>${esc(c.title)}</strong></li>`).join('');
+
+    const emiSec = $('#h-emi') && $('#h-emi').closest('section');
+    if (emiSec) {
+      const ey = emiSec.querySelector('.eyebrow');
+      const ti = $('#h-emi');
+      const pd = emiSec.querySelector('.block__head p');
+      if (ey && h.emiEyebrow) ey.textContent = h.emiEyebrow;
+      if (ti && h.emiTitle) ti.textContent = h.emiTitle;
+      if (pd && h.emiSubtitle) pd.textContent = h.emiSubtitle;
+    }
+
+    const stepsSec = $('#h-steps') && $('#h-steps').closest('section');
+    if (stepsSec) {
+      const ey = stepsSec.querySelector('.eyebrow');
+      const ti = $('#h-steps');
+      if (ey && h.stepsEyebrow) ey.textContent = h.stepsEyebrow;
+      if (ti && h.stepsTitle) ti.textContent = h.stepsTitle;
+    }
+    const stepsList = Array.isArray(h.steps) && h.steps.length ? h.steps : (cfg.steps || []);
+    $('#steps').innerHTML = stepsList.map(s => `<li><strong>${esc(s.title)}</strong><span>${esc(s.text)}</span></li>`).join('');
+
+    const brandsSec = $('#h-brands') && $('#h-brands').closest('section');
+    if (brandsSec) {
+      const ey = brandsSec.querySelector('.eyebrow');
+      const ti = $('#h-brands');
+      if (ey && h.brandsEyebrow) ey.textContent = h.brandsEyebrow;
+      if (ti && h.brandsTitle) ti.textContent = h.brandsTitle;
+    }
+
+    const recentSec = $('#recent-sec');
+    if (recentSec) {
+      const ey = recentSec.querySelector('.eyebrow');
+      const ti = $('#h-recent');
+      if (ey && h.recentEyebrow) ey.textContent = h.recentEyebrow;
+      if (ti && h.recentTitle) ti.textContent = h.recentTitle;
+    }
+
+    const faqSec = $('#h-faq') && $('#h-faq').closest('section');
+    if (faqSec) {
+      const ey = faqSec.querySelector('.eyebrow');
+      const ti = $('#h-faq');
+      const ld = faqSec.querySelector('.lead');
+      const cl = faqSec.querySelector('.faq__close');
+      if (ey && h.faqEyebrow) ey.textContent = h.faqEyebrow;
+      if (ti && h.faqTitle) ti.textContent = h.faqTitle;
+      if (ld && h.faqSubtitle) ld.textContent = h.faqSubtitle;
+      if (cl && (h.faqClosingPrefix || h.faqClosingWaText || h.faqClosingContactText)) {
+        const prefix = esc(h.faqClosingPrefix || 'Still have questions?');
+        const waTxt = esc(h.faqClosingWaText || 'Message us on WhatsApp');
+        const ctTxt = esc(h.faqClosingContactText || 'visit the contact page');
+        cl.innerHTML = `${prefix} <a id="faq-wa" href="${esc(PCS.wa('Hi, I have a question.'))}" target="_blank" rel="noopener noreferrer">${waTxt}</a> or <a href="/contact">${ctTxt}</a>.`;
+      }
+    }
+    const faqList = Array.isArray(h.faq) && h.faq.length ? h.faq : (cfg.faq || []);
+    $('#faq').innerHTML = faqList.map(f => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
+    const faqWa = $('#faq-wa');
+    if (faqWa) faqWa.href = PCS.wa('Hi, I have a question.');
+
+    const ctaSec = $('#h-help') && $('#h-help').closest('section');
+    if (ctaSec) {
+      const ey = ctaSec.querySelector('.eyebrow');
+      const ti = $('#h-help');
+      const pd = ctaSec.querySelector('p');
+      const c1 = $('#cta-wa');
+      const c2 = ctaSec.querySelector('.btn--outline-white');
+      if (ey && h.ctaEyebrow) ey.textContent = h.ctaEyebrow;
+      if (ti && h.ctaTitle) ti.textContent = h.ctaTitle;
+      if (pd && h.ctaDescription) pd.textContent = h.ctaDescription;
+      if (c1) {
+        c1.href = quoteHref;
+        if (h.ctaPrimaryText) c1.textContent = h.ctaPrimaryText;
+      }
+      if (c2 && h.ctaSecondaryText) c2.textContent = h.ctaSecondaryText;
+    }
+
+    drawProofPoints();
+  }
+
   /* ---------- Build banner ---------- */
   [['cpu', 'Processor & board', 'Same socket'], ['ram', 'Memory', 'DDR4 or DDR5 match'], ['case', 'Cabinet', 'Board size fits'],
    ['fan', 'CPU cooler', 'Mounts on socket'], ['psu', 'Power supply', 'Watts to spare']].forEach((r, i) => {
     $('#slot-' + (i + 1)).innerHTML = `${icon(r[0], 20)}<strong>${r[1]}</strong><span>${r[2]}</span>`;
   });
-  const quoteHref = PCS.wa('Hello Computer Galaxy, I would like a quotation. My requirement: \nMy budget: ');
-  const finderWa = $('#finder-wa');
-  if (finderWa) finderWa.href = quoteHref;
-  $('#build-wa').href = quoteHref;
-
-  /* ---------- Our Specialities ---------- */
-  $('#facts').innerHTML = (cfg.specialities || []).map(c => `<li class="panel speciality-card">${icon(c.icon, 22)}<strong>${esc(c.title)}</strong></li>`).join('');
 
   /* ---------- EMI calculator ---------- */
   const tenures = cfg.emi.tenures, rate = cfg.emi.annualInterestPct;
@@ -254,33 +415,49 @@
   });
   drawCalc();
 
-  /* ---------- Steps, brands, FAQ, help ---------- */
-  $('#steps').innerHTML = cfg.steps.map(s => `<li><strong>${esc(s.title)}</strong><span>${esc(s.text)}</span></li>`).join('');
-
+  /* ---------- Brands we stock ---------- */
   const BRAND_COLORS = {
     AMD: '#ED1C24',
     Intel: '#0071C5',
     NVIDIA: '#76B900',
-    Axiom: '#D4A12A',
-    Kestrel: '#2563EB',
-    Lumen: '#8B3DFF',
-    Nimbus: '#0EA5E9',
-    Orbit: '#10B981'
+    ASUS: '#00539B',
+    MSI: '#FF0000',
+    Gigabyte: '#F26522',
+    Corsair: '#E8B948',
+    CoolerMaster: '#7C4DFF',
+    'Cooler Master': '#7C4DFF',
+    DeepCool: '#00BFA5',
+    Crucial: '#0077C8',
+    Kingston: '#D71920',
+    Samsung: '#1428A0',
+    WD: '#00629B',
+    Seagate: '#6EBE49',
+    Logitech: '#00B8FC',
+    LG: '#A50034',
+    HP: '#0096D6',
+    Dell: '#007DB8',
+    Lenovo: '#E2231A',
+    Antec: '#F59E0B',
+    Zebronics: '#10B981'
   };
+
   function drawBrands() {
-    $('#brands').innerHTML = PCS.brands.map(b => {
-      const col = BRAND_COLORS[b] || '#D4A12A';
-      return `<a class="brand-logo" href="/shop?brand=${encodeURIComponent(b)}" style="--brand-color:${col}">
-        <svg class="brand-logo__mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
-        <span>${esc(b)}</span>
-      </a>`;
+    const el = $('#brands');
+    if (!el) return;
+    el.innerHTML = (PCS.brands || []).map(b => {
+      const color = BRAND_COLORS[b] || '#E8B948';
+      return `<a class="brand-logo" href="/shop?brand=${encodeURIComponent(b)}" style="--brand-color:${esc(color)}">${icon('cpu', 22, 'brand-logo__mark')}<span>${esc(b)}</span></a>`;
     }).join('');
   }
   drawBrands();
 
-  $('#faq').innerHTML = cfg.faq.map(f => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
-  $('#faq-wa').href = PCS.wa('Hi, I have a question.');
-  $('#cta-wa').href = quoteHref;
+  syncHomeSections();
+
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(function () {
+      syncHomeSections();
+    });
+  }
 
   if (PCS.onCatalogUpdate) {
     PCS.onCatalogUpdate(function () {

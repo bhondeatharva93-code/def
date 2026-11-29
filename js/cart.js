@@ -6,7 +6,7 @@
   const { $, esc, money } = PCS.util;
   const cfg = PCS.config, ui = PCS.ui, icon = PCS.icon, store = PCS.store;
 
-  ui.mount('cart', 'Cart');
+  ui.mount('cart');
   const root = $('#cart-root');
   let done = null;                       // the order shown on the thank-you screen
 

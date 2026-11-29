@@ -4,12 +4,11 @@
   const { $, $$, esc } = PCS.util;
   const ui = PCS.ui, icon = PCS.icon;
 
-  ui.mount('videos', 'Tech Videos');
+  ui.mount('videos');
 
   const root = $('#videos-root');
   if (!root) return;
 
-  const ytUrl = (PCS.videoConfig && PCS.videoConfig.YOUTUBE_URL) || 'https://www.youtube.com/watch?v=FoTHBvSVRA4';
   const studioVideo = '/assets/aistudio/Tech_welcome_template_video_4d4adf51_64c1a543.mp4';
 
   const VIDEOS = [
@@ -22,8 +21,7 @@
       thumb: PCS.IMAGES.hero,
       src: studioVideo,
       ctaLabel: 'Browse Gaming PCs',
-      ctaHref: '/shop?cat=prebuilt',
-      youtubeUrl: ytUrl
+      ctaHref: '/shop?cat=prebuilt'
     },
     {
       id: 'custom-builder-guide',
@@ -34,8 +32,7 @@
       thumb: PCS.IMAGES.components,
       src: studioVideo,
       ctaLabel: 'Open Custom PC Build',
-      ctaHref: '/build',
-      youtubeUrl: ytUrl
+      ctaHref: '/build'
     },
     {
       id: 'workstation-trading',
@@ -46,8 +43,7 @@
       thumb: PCS.IMAGES.workstation,
       src: studioVideo,
       ctaLabel: 'View Workstations',
-      ctaHref: '/shop?use=editing',
-      youtubeUrl: ytUrl
+      ctaHref: '/shop?use=editing'
     },
     {
       id: 'gpu-cooling-check',
@@ -58,14 +54,14 @@
       thumb: PCS.IMAGES.gpuCase,
       src: studioVideo,
       ctaLabel: 'Shop Graphics Cards',
-      ctaHref: '/shop?cat=gpu',
-      youtubeUrl: ytUrl
+      ctaHref: '/shop?cat=gpu'
     }
   ];
 
   let activeId = VIDEOS[0].id;
 
   function render() {
+    const ytUrl = (PCS.videoConfig && PCS.videoConfig.YOUTUBE_URL) || 'https://www.youtube.com/watch?v=FoTHBvSVRA4';
     const active = VIDEOS.find(v => v.id === activeId) || VIDEOS[0];
     root.innerHTML = `
       <section class="video-stage" aria-label="Featured tech video player">
@@ -79,7 +75,7 @@
             <p>${esc(active.summary)}</p>
             <div class="btn-row" style="margin-top:1rem">
               <a class="btn btn--primary btn--sm" href="${esc(active.ctaHref)}">${esc(active.ctaLabel)}</a>
-              <a class="btn btn--outline-white btn--sm" href="${esc(active.youtubeUrl)}" target="_blank" rel="noopener noreferrer">${icon('youtube', 16)}Watch on YouTube</a>
+              <a class="btn btn--outline-white btn--sm" href="${esc(ytUrl)}" target="_blank" rel="noopener noreferrer">${icon('youtube', 16)}Watch on YouTube</a>
             </div>
           </div>
         </div>
@@ -110,4 +106,7 @@
   });
 
   render();
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(render);
+  }
 })(window.PCS);

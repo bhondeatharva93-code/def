@@ -33,7 +33,7 @@
       <a class="skip" href="#main">Skip to content</a>
       <div class="announce">
         <div class="wrap announce__row">
-          <span class="announce__ticker">${esc(cfg.ticker.join('  ·  '))}</span>
+          <span class="announce__ticker">${esc(cfg.tickerText || (cfg.ticker || []).join('  ·  '))}</span>
           <button class="announce__advisor" type="button" data-ask-ai>${icon('chat', 14)}<span>Ask our PC advisor</span></button>
         </div>
       </div>
@@ -268,13 +268,61 @@
     targets.forEach(t => io.observe(t));
   }
 
+  function refreshChrome() {
+    const tickerEl = $('.announce__ticker');
+    if (tickerEl) tickerEl.textContent = cfg.tickerText || (cfg.ticker || []).join('  ·  ');
+
+    $$('.brand').forEach(b => {
+      const span = b.querySelector('span');
+      if (span) span.textContent = cfg.name;
+      if (b.hasAttribute('aria-label')) b.setAttribute('aria-label', cfg.name + ' home');
+    });
+
+    const ftrTag = $('.ftr__tag');
+    if (ftrTag) ftrTag.textContent = cfg.tagline;
+
+    const ftrAddr = $('.ftr address');
+    if (ftrAddr) {
+      const addrSpan = ftrAddr.querySelector('span:first-child');
+      if (addrSpan) addrSpan.innerHTML = (cfg.address || []).map(esc).join('<br>');
+      const hoursSpan = ftrAddr.querySelector('span:nth-child(2)');
+      if (hoursSpan) hoursSpan.textContent = cfg.hours || '';
+      const telLink = ftrAddr.querySelector('a[href^="tel:"]');
+      if (telLink) {
+        telLink.href = 'tel:' + cfg.phoneTel;
+        telLink.textContent = cfg.phone;
+      }
+      const waLink = ftrAddr.querySelector('a[href*="wa.me"]');
+      if (waLink) waLink.href = PCS.wa('Hi, I have a question about a PC.');
+      const mailLink = ftrAddr.querySelector('a[href^="mailto:"]');
+      if (mailLink) {
+        mailLink.href = 'mailto:' + cfg.email;
+        mailLink.textContent = cfg.email;
+      }
+    }
+
+    const copySpan = $('.ftr__bar span:first-child');
+    if (copySpan) {
+      copySpan.innerHTML = '&copy; ' + new Date().getFullYear() + ' ' + esc(cfg.name) + '. All rights reserved.';
+    }
+  }
+
   function mount(page, title) {
     document.body.dataset.page = page || '';
-    if (title) document.title = title + ' | ' + cfg.name;
-    else if (page !== 'home') document.title = cfg.name + ' | ' + cfg.tagline;
+    if (typeof PCS.applySeo === 'function') {
+      PCS.applySeo(page, title ? (title + ' | ' + cfg.name) : undefined);
+    } else {
+      if (title) document.title = title + ' | ' + cfg.name;
+      else if (page !== 'home') document.title = cfg.name + ' | ' + cfg.tagline;
+    }
     const head = $('#site-header'), foot = $('#site-footer');
     if (head) head.outerHTML = headerHtml(page);
     if (foot) foot.outerHTML = footerHtml();
+
+    if (typeof PCS.onSiteUpdate === 'function' && !PCS._chromeSubscribed) {
+      PCS._chromeSubscribed = true;
+      PCS.onSiteUpdate(refreshChrome);
+    }
 
     const hdr = $('#site-hdr');
     const btn = $('.menu-btn'), nav = $('#nav');
@@ -337,5 +385,5 @@
     refresh();
   }
 
-  PCS.ui = { NAV, mount, card, toast, refresh, emiLine, initScrollReveal };
+  PCS.ui = { NAV, mount, card, toast, refresh, refreshChrome, emiLine, initScrollReveal };
 })(window.PCS);

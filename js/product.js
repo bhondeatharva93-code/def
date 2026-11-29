@@ -25,12 +25,17 @@
       return;
     }
 
-    document.title = p.name + ' | ' + cfg.name;
     const cat = PCS.catById[p.cat];
     const use = p.use ? PCS.useById[p.use] : null;
     const off = PCS.discount(p);
-    const desc = document.querySelector('meta[name="description"]');
-    if (desc) desc.setAttribute('content', p.name + ': ' + (p.specs || []).join(', ') + '.');
+    const prodDesc = p.name + ': ' + (p.specs || []).join(', ') + '.';
+    if (typeof PCS.applySeo === 'function') {
+      PCS.applySeo('product', p.name + ' | ' + cfg.name, prodDesc);
+    } else {
+      document.title = p.name + ' | ' + cfg.name;
+      const desc = document.querySelector('meta[name="description"]');
+      if (desc) desc.setAttribute('content', prodDesc);
+    }
     if (pushRecent) store.recent.push(p.id);
 
     $('#crumbs').innerHTML = `<li><a href="/">Home</a></li>

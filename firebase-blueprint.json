@@ -75,6 +75,137 @@
       },
       "required": ["id", "cat", "brand", "name", "price", "mrp", "stock", "visible", "specs", "tags"]
     },
+    "Offer": {
+      "title": "Offer",
+      "description": "Promotional offer card displayed on the Offers & Deals storefront page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "href": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "img": { "type": "string", "maxLength": 1999 },
+        "objectPosition": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "alt": { "type": "string", "maxLength": 300 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "visible": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "href", "img", "objectPosition", "alt", "icon", "visible", "order"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Scheduled promotional banner displayed on Home (below hero) and Offers page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "alt": { "type": "string", "maxLength": 300 },
+        "desktopImg": { "type": "string", "minLength": 1, "maxLength": 1999 },
+        "mobileImg": { "type": "string", "maxLength": 1999 },
+        "href": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "showOnHome": { "type": "boolean" },
+        "showOnOffersPage": { "type": "boolean" },
+        "startDate": { "type": "string", "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "endDate": { "type": "string", "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "alt",
+        "desktopImg",
+        "mobileImg",
+        "href",
+        "showOnHome",
+        "showOnOffersPage",
+        "startDate",
+        "endDate",
+        "enabled",
+        "order"
+      ]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Visitor contact-form enquiry stored for admin follow-up.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mobile": { "type": "string", "pattern": "^[6-9][0-9]{9}$", "minLength": 10, "maxLength": 10 },
+        "email": { "type": "string", "maxLength": 1999 },
+        "cityState": { "type": "string", "maxLength": 1999 },
+        "pinCode": { "type": "string", "maxLength": 1999 },
+        "pcConfig": { "type": "string", "maxLength": 1999 },
+        "budget": { "type": "string", "maxLength": 1999 },
+        "message": { "type": "string", "maxLength": 1999 },
+        "source": { "type": "string", "enum": ["contact form"] },
+        "status": { "type": "string", "enum": ["new", "contacted", "quoted", "closed"] },
+        "note": { "type": "string", "maxLength": 1999 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "mobile", "source", "status", "createdAt"]
+    },
+    "SiteContentPage": {
+      "title": "SiteContentPage",
+      "description": "Editable storefront text blocks for home, about, contact, and offers pages.",
+      "type": "object",
+      "properties": {
+        "eyebrow": { "type": "string", "maxLength": 200 },
+        "heading": { "type": "string", "maxLength": 240 },
+        "intro": { "type": "string", "maxLength": 800 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Storefront configuration, contact numbers, map query, YouTube preview, public Cloudinary upload preset, and per-page SEO.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "whatsappNumber": { "type": "string", "minLength": 10, "maxLength": 15, "pattern": "^[0-9]{10,15}$" },
+        "phones": { "type": "array" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "hours": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "footerAddressLines": { "type": "array" },
+        "mapsQuery": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "mapsEmbedUrl": { "type": "string", "maxLength": 1999 },
+        "youtubeUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "previewStartSeconds": { "type": "number" },
+        "previewSeconds": { "type": "number" },
+        "showOncePerSession": { "type": "boolean" },
+        "introVideoEnabled": { "type": "boolean" },
+        "cloudinaryCloudName": { "type": "string", "maxLength": 120 },
+        "cloudinaryUploadPreset": { "type": "string", "maxLength": 120 },
+        "seo": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName",
+        "tagline",
+        "whatsappNumber",
+        "phones",
+        "email",
+        "hours",
+        "footerAddressLines",
+        "mapsQuery",
+        "mapsEmbedUrl",
+        "youtubeUrl",
+        "previewStartSeconds",
+        "previewSeconds",
+        "showOncePerSession",
+        "introVideoEnabled",
+        "cloudinaryCloudName",
+        "cloudinaryUploadPreset",
+        "seo",
+        "updatedAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authorized admin panel user keyed by lowercase email.",
@@ -103,6 +234,26 @@
     "/builderParts/{partId}": {
       "schema": { "$ref": "#/entities/BuilderPart" },
       "description": "Publicly readable custom PC builder components; writable only by verified admins."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Publicly readable promotional offers; writable only by verified admins."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Publicly readable promotional banners; writable only by verified admins."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer contact enquiries: public create with strict validation; read/update/delete only by verified admins."
+    },
+    "/content/{pageId}": {
+      "schema": { "$ref": "#/entities/SiteContentPage" },
+      "description": "Publicly readable editable page copy (home, about, contact, offers); writable only by verified admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Publicly readable storefront settings (settings/site); writable only by verified admins."
     },
     "/admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AdminUser" },

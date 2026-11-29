@@ -4,7 +4,7 @@
   const { $, $$, esc, money, emi } = PCS.util;
   const cfg = PCS.config, ui = PCS.ui, icon = PCS.icon, store = PCS.store, by = PCS.byId, compat = PCS.compat;
 
-  ui.mount('build', 'Build your own PC');
+  ui.mount('build');
 
   /* Ready-made starting points. Every id must exist in js/data.js. */
   const PRESETS = [

@@ -1,4 +1,13 @@
-import { collection, getDocs } from 'firebase/firestore';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  where,
+} from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType, testConnection } from '../config/firebase';
 import {
   CatalogItem,
@@ -6,14 +15,44 @@ import {
   normalizeCatalogItem,
 } from './catalogHelpers';
 import { SEED_ALL_ITEMS } from './seedCatalog';
+import {
+  BannerItem,
+  DEFAULT_BANNERS,
+  DEFAULT_OFFERS,
+  DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_SETTINGS,
+  OfferItem,
+  SiteContentBundle,
+  SiteSettings,
+} from './siteDefaults';
+import {
+  filterLiveBannersForStorefront,
+  mergeOffersForStorefront,
+  normalizeBannerItem,
+  normalizeContentBundle,
+  normalizeOfferItem,
+  normalizeSiteSettings,
+  preparePublicEnquiryPayload,
+} from './siteHelpers';
 
 export const CACHE_STORAGE_KEY = 'cg.catalog.cache.v1';
+export const SITE_CACHE_STORAGE_KEY = 'cg.site.cache.v1';
 export const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 
 export interface PublicCatalogResult {
   products: CatalogItem[];
   builderParts: CatalogItem[];
   usedFallback: boolean;
+  fromCache: boolean;
+  fetchedAt: number;
+}
+
+export interface PublicSiteDataResult {
+  offers: OfferItem[];
+  banners: BannerItem[];
+  content: SiteContentBundle;
+  settings: SiteSettings;
+  usedFallbackOffers: boolean;
   fromCache: boolean;
   fetchedAt: number;
 }
@@ -25,8 +64,20 @@ interface StoredCachePayload {
   usedFallback: boolean;
 }
 
+interface StoredSiteCachePayload {
+  fetchedAt: number;
+  offers: OfferItem[];
+  banners?: BannerItem[];
+  content: SiteContentBundle;
+  settings: SiteSettings;
+  usedFallbackOffers: boolean;
+}
+
 let memoryCache: PublicCatalogResult | null = null;
 let inflightPromise: Promise<PublicCatalogResult> | null = null;
+
+let siteMemoryCache: PublicSiteDataResult | null = null;
+let siteInflightPromise: Promise<PublicSiteDataResult> | null = null;
 
 export function isCacheFresh(fetchedAt: number, now = Date.now()): boolean {
   return Number.isFinite(fetchedAt) && now - fetchedAt >= 0 && now - fetchedAt < CACHE_TTL_MS;
@@ -79,6 +130,73 @@ export function clearCatalogCache(): void {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.removeItem(CACHE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function readCachedSiteData(now = Date.now()): PublicSiteDataResult | null {
+  if (siteMemoryCache && isCacheFresh(siteMemoryCache.fetchedAt, now)) {
+    return { ...siteMemoryCache, fromCache: true };
+  }
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(SITE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSiteCachePayload;
+    if (!parsed || !isCacheFresh(parsed.fetchedAt, now)) {
+      return null;
+    }
+    const offersMerged = mergeOffersForStorefront(
+      Array.isArray(parsed.offers) ? parsed.offers : [],
+      DEFAULT_OFFERS
+    );
+    const liveBanners = filterLiveBannersForStorefront(
+      Array.isArray(parsed.banners) ? parsed.banners : DEFAULT_BANNERS,
+      undefined,
+      now,
+      5
+    );
+    const hydrated: PublicSiteDataResult = {
+      offers: offersMerged.offers,
+      banners: liveBanners,
+      content: normalizeContentBundle(parsed.content),
+      settings: normalizeSiteSettings(parsed.settings),
+      usedFallbackOffers: Boolean(parsed.usedFallbackOffers),
+      fromCache: true,
+      fetchedAt: parsed.fetchedAt,
+    };
+    siteMemoryCache = hydrated;
+    return hydrated;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedSiteData(result: PublicSiteDataResult): void {
+  siteMemoryCache = result;
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const payload: StoredSiteCachePayload = {
+      fetchedAt: result.fetchedAt,
+      offers: result.offers,
+      banners: result.banners,
+      content: result.content,
+      settings: result.settings,
+      usedFallbackOffers: result.usedFallbackOffers,
+    };
+    localStorage.setItem(SITE_CACHE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore private-mode / quota errors
+  }
+}
+
+export function clearSiteDataCache(): void {
+  siteMemoryCache = null;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(SITE_CACHE_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -150,4 +268,131 @@ export async function fetchPublicCatalog(
   })();
 
   return inflightPromise;
+}
+
+/**
+ * Single-fetch public site data read (offers, content/*, settings/site) with 2-minute cache
+ * and per-field fallback to bundled defaults.
+ */
+export async function fetchPublicSiteData(
+  forceRefresh = false
+): Promise<PublicSiteDataResult> {
+  if (!forceRefresh) {
+    const cached = readCachedSiteData();
+    if (cached) return cached;
+  }
+
+  if (siteInflightPromise && !forceRefresh) {
+    return siteInflightPromise;
+  }
+
+  siteInflightPromise = (async () => {
+    try {
+      await testConnection();
+
+      const [
+        offersSnap,
+        bannersSnap,
+        homeSnap,
+        aboutSnap,
+        contactSnap,
+        offersPageSnap,
+        siteSettingsSnap,
+      ] = await Promise.all([
+        getDocs(collection(db, 'offers')).catch(() => null),
+        getDocs(query(collection(db, 'banners'), where('enabled', '==', true))).catch(() => null),
+        getDoc(doc(db, 'content', 'home')).catch(() => null),
+        getDoc(doc(db, 'content', 'about')).catch(() => null),
+        getDoc(doc(db, 'content', 'contact')).catch(() => null),
+        getDoc(doc(db, 'content', 'offers')).catch(() => null),
+        getDoc(doc(db, 'settings', 'site')).catch(() => null),
+      ]);
+
+      const remoteOffers: OfferItem[] = offersSnap
+        ? offersSnap.docs.map((d, idx) =>
+            normalizeOfferItem({ ...(d.data() as Partial<OfferItem>), id: d.id }, idx)
+          )
+        : [];
+      const mergedOffers = mergeOffersForStorefront(remoteOffers, DEFAULT_OFFERS);
+
+      const rawBanners: BannerItem[] = bannersSnap
+        ? bannersSnap.docs.map((d, idx) =>
+            normalizeBannerItem({ ...(d.data() as Partial<BannerItem>), id: d.id }, idx)
+          )
+        : [];
+      const liveBanners = filterLiveBannersForStorefront(rawBanners, undefined, Date.now(), 5);
+
+      const content = normalizeContentBundle({
+        home: homeSnap && homeSnap.exists() ? (homeSnap.data() as SiteContentBundle['home']) : {},
+        about: aboutSnap && aboutSnap.exists() ? (aboutSnap.data() as SiteContentBundle['about']) : {},
+        contact:
+          contactSnap && contactSnap.exists()
+            ? (contactSnap.data() as SiteContentBundle['contact'])
+            : {},
+        offers:
+          offersPageSnap && offersPageSnap.exists()
+            ? (offersPageSnap.data() as SiteContentBundle['offers'])
+            : {},
+      });
+
+      const settings = normalizeSiteSettings(
+        siteSettingsSnap && siteSettingsSnap.exists()
+          ? (siteSettingsSnap.data() as Partial<SiteSettings>)
+          : DEFAULT_SITE_SETTINGS
+      );
+
+      const result: PublicSiteDataResult = {
+        offers: mergedOffers.offers,
+        banners: liveBanners,
+        content,
+        settings,
+        usedFallbackOffers: mergedOffers.usedFallback,
+        fromCache: false,
+        fetchedAt: Date.now(),
+      };
+      writeCachedSiteData(result);
+      return result;
+    } catch (err) {
+      console.warn('[site-data] Falling back to bundled defaults:', err);
+      const fallbackOffers = mergeOffersForStorefront([], DEFAULT_OFFERS);
+      return {
+        offers: fallbackOffers.offers,
+        banners: filterLiveBannersForStorefront(DEFAULT_BANNERS, undefined, Date.now(), 5),
+        content: normalizeContentBundle(DEFAULT_SITE_CONTENT),
+        settings: normalizeSiteSettings(DEFAULT_SITE_SETTINGS),
+        usedFallbackOffers: true,
+        fromCache: false,
+        fetchedAt: Date.now(),
+      };
+    } finally {
+      siteInflightPromise = null;
+    }
+  })();
+
+  return siteInflightPromise;
+}
+
+/**
+ * Public visitor submission of Contact Form enquiry into Firestore `enquiries` collection.
+ */
+export async function submitPublicEnquiry(input: {
+  name: string;
+  mobile: string;
+  email?: string;
+  cityState?: string;
+  pinCode?: string;
+  pcConfig?: string;
+  budget?: string;
+  message?: string;
+}): Promise<{ id: string }> {
+  const prep = preparePublicEnquiryPayload(input);
+  if (!prep.ok || !prep.payload) {
+    throw new Error(prep.error || 'Invalid enquiry details.');
+  }
+
+  const ref = await addDoc(collection(db, 'enquiries'), {
+    ...prep.payload,
+    createdAt: serverTimestamp(),
+  });
+  return { id: ref.id };
 }

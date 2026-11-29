@@ -4,8 +4,24 @@
 export const CLOUDINARY_CLOUD_NAME = '';
 export const CLOUDINARY_UPLOAD_PRESET = '';
 
-export function isCloudinaryConfigured(): boolean {
-  return Boolean(CLOUDINARY_CLOUD_NAME.trim() && CLOUDINARY_UPLOAD_PRESET.trim());
+export interface CloudinaryRuntimeConfig {
+  cloudName?: string;
+  uploadPreset?: string;
+}
+
+export function resolveCloudinaryConfig(override?: CloudinaryRuntimeConfig): {
+  cloudName: string;
+  uploadPreset: string;
+} {
+  return {
+    cloudName: (override?.cloudName ?? CLOUDINARY_CLOUD_NAME).trim(),
+    uploadPreset: (override?.uploadPreset ?? CLOUDINARY_UPLOAD_PRESET).trim(),
+  };
+}
+
+export function isCloudinaryConfigured(override?: CloudinaryRuntimeConfig): boolean {
+  const cfg = resolveCloudinaryConfig(override);
+  return Boolean(cfg.cloudName && cfg.uploadPreset);
 }
 
 /**
@@ -40,20 +56,25 @@ export async function compressImageToWebp(file: File, maxDimension = 1200, quali
 }
 
 /**
- * Upload an image file to Cloudinary using unsigned preset after resizing to <= 1200px WebP.
+ * Upload an image file to Cloudinary using unsigned preset after resizing to <= maxDimension px WebP.
  */
-export async function uploadImageToCloudinary(file: File): Promise<string> {
-  if (!isCloudinaryConfigured()) {
-    throw new Error('Cloudinary upload is not configured. Enter an image URL instead.');
+export async function uploadImageToCloudinary(
+  file: File,
+  override?: CloudinaryRuntimeConfig,
+  maxDimension = 1200
+): Promise<string> {
+  const cfg = resolveCloudinaryConfig(override);
+  if (!cfg.cloudName || !cfg.uploadPreset) {
+    throw new Error('Cloudinary upload is not configured. Add your Cloud Name and unsigned Upload Preset in Settings.');
   }
 
-  const processed = await compressImageToWebp(file, 1200, 0.84);
+  const processed = await compressImageToWebp(file, maxDimension, 0.84);
   const form = new FormData();
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'product';
   form.append('file', processed, `${baseName}.webp`);
-  form.append('upload_preset', CLOUDINARY_UPLOAD_PRESET.trim());
+  form.append('upload_preset', cfg.uploadPreset);
 
-  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CLOUD_NAME.trim())}/image/upload`;
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/image/upload`;
   const response = await fetch(endpoint, { method: 'POST', body: form });
   if (!response.ok) {
     const errText = await response.text().catch(() => '');

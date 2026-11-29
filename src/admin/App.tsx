@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AdminSession,
+  fetchAllBanners,
   fetchAllCollectionDocs,
+  fetchAllEnquiries,
+  fetchAllOffers,
+  fetchSiteContentAndSettings,
   signOutAdmin,
   subscribeAdminAuth,
 } from '../data/adminApi';
@@ -10,15 +14,38 @@ import {
   extractExistingCompatOptions,
   slugifyId,
 } from '../data/catalogHelpers';
+import {
+  BannerItem,
+  DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_SETTINGS,
+  EnquiryItem,
+  OfferItem,
+  SiteContentBundle,
+  SiteSettings,
+} from '../data/siteDefaults';
 import { ConfirmDialog, ConfirmState, ToastItem, ToastStack } from './components/ConfirmAndToast';
 import { CatalogItemDrawer } from './components/CatalogItemDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { BannersView } from './views/BannersView';
 import { CatalogManagerView } from './views/CatalogManagerView';
 import { DashboardView } from './views/DashboardView';
+import { EnquiriesView } from './views/EnquiriesView';
+import { IntroVideoView } from './views/IntroVideoView';
 import { LoginView } from './views/LoginView';
+import { OffersView } from './views/OffersView';
 import { SettingsView } from './views/SettingsView';
+import { SiteContentView } from './views/SiteContentView';
 
-type AdminTab = 'dashboard' | 'products' | 'builderParts' | 'settings';
+type AdminTab =
+  | 'dashboard'
+  | 'products'
+  | 'builderParts'
+  | 'offers'
+  | 'banners'
+  | 'introVideo'
+  | 'enquiries'
+  | 'content'
+  | 'settings';
 
 function isLoginPath(pathname: string): boolean {
   return pathname.replace(/\/+$/, '') === '/admin/login';
@@ -49,8 +76,17 @@ export function AdminApp() {
 
   const [products, setProducts] = useState<CatalogItem[]>([]);
   const [builderParts, setBuilderParts] = useState<CatalogItem[]>([]);
+  const [offers, setOffers] = useState<OfferItem[]>([]);
+  const [banners, setBanners] = useState<BannerItem[]>([]);
+  const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
+  const [siteContent, setSiteContent] = useState<SiteContentBundle>(DEFAULT_SITE_CONTENT);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState('');
+
+  const [offerAddTrigger, setOfferAddTrigger] = useState(0);
+  const [bannerAddTrigger, setBannerAddTrigger] = useState(0);
+  const [pendingEnquiryId, setPendingEnquiryId] = useState<string | null>(null);
 
   const [drawerState, setDrawerState] = useState<{
     open: boolean;
@@ -107,19 +143,28 @@ export function AdminApp() {
     }
   }, [authReady, authChecking, session, pathname, navigateRoute]);
 
-  const loadCatalog = useCallback(async () => {
+  const loadAllData = useCallback(async () => {
     if (!session) return;
     setLoadingCatalog(true);
     setCatalogError('');
     try {
-      const [prods, parts] = await Promise.all([
+      const [prods, parts, offerRows, bannerRows, enquiryRows, siteData] = await Promise.all([
         fetchAllCollectionDocs('products'),
         fetchAllCollectionDocs('builderParts'),
+        fetchAllOffers(),
+        fetchAllBanners(),
+        fetchAllEnquiries(),
+        fetchSiteContentAndSettings(),
       ]);
       setProducts(Array.isArray(prods) ? prods : []);
       setBuilderParts(Array.isArray(parts) ? parts : []);
+      setOffers(Array.isArray(offerRows) ? offerRows : []);
+      setBanners(Array.isArray(bannerRows) ? bannerRows : []);
+      setEnquiries(Array.isArray(enquiryRows) ? enquiryRows : []);
+      setSiteContent(siteData.content);
+      setSiteSettings(siteData.settings);
     } catch (err) {
-      const message = formatReadableError(err, 'Failed to load catalog from Firestore.');
+      const message = formatReadableError(err, 'Failed to load store data from Firestore.');
       setCatalogError(message);
       addToast(message, 'error');
     } finally {
@@ -129,15 +174,31 @@ export function AdminApp() {
 
   useEffect(() => {
     if (session) {
-      void loadCatalog();
+      void loadAllData();
     } else {
       setProducts([]);
       setBuilderParts([]);
+      setOffers([]);
+      setBanners([]);
+      setEnquiries([]);
+      setSiteContent(DEFAULT_SITE_CONTENT);
+      setSiteSettings(DEFAULT_SITE_SETTINGS);
       setCatalogError('');
     }
-  }, [session, loadCatalog]);
+  }, [session, loadAllData]);
 
   const compatPools = useMemo(() => extractExistingCompatOptions(builderParts), [builderParts]);
+  const newEnquiryCount = useMemo(
+    () => enquiries.filter((e) => e.status === 'new').length,
+    [enquiries]
+  );
+  const cloudinaryConfig = useMemo(
+    () => ({
+      cloudName: siteSettings.cloudinaryCloudName,
+      uploadPreset: siteSettings.cloudinaryUploadPreset,
+    }),
+    [siteSettings.cloudinaryCloudName, siteSettings.cloudinaryUploadPreset]
+  );
 
   const handleAskConfirm = useCallback(
     (st: ConfirmState) => {
@@ -197,6 +258,11 @@ export function AdminApp() {
     dashboard: 'Dashboard',
     products: 'Products',
     builderParts: 'Builder parts',
+    offers: 'Offers',
+    banners: 'Banners',
+    introVideo: 'Intro Video',
+    enquiries: 'Enquiries',
+    content: 'Site content',
     settings: 'Settings',
   };
 
@@ -241,6 +307,23 @@ export function AdminApp() {
     });
   };
 
+  const handleTopPrimaryAdd = () => {
+    if (tab === 'offers') {
+      setOfferAddTrigger((n) => n + 1);
+    } else if (tab === 'banners') {
+      setBannerAddTrigger((n) => n + 1);
+    } else if (tab === 'builderParts') {
+      openNewItem('builderParts');
+    } else {
+      openNewItem('products');
+    }
+  };
+
+  const switchTab = (next: AdminTab) => {
+    setTab(next);
+    setMobileMenuOpen(false);
+  };
+
   return (
     <ErrorBoundary>
       <div className="cg-shell">
@@ -271,10 +354,7 @@ export function AdminApp() {
             <button
               type="button"
               className={`cg-nav__btn${tab === 'dashboard' ? ' is-active' : ''}`}
-              onClick={() => {
-                setTab('dashboard');
-                setMobileMenuOpen(false);
-              }}
+              onClick={() => switchTab('dashboard')}
             >
               <span>Dashboard</span>
             </button>
@@ -282,10 +362,7 @@ export function AdminApp() {
             <button
               type="button"
               className={`cg-nav__btn${tab === 'products' ? ' is-active' : ''}`}
-              onClick={() => {
-                setTab('products');
-                setMobileMenuOpen(false);
-              }}
+              onClick={() => switchTab('products')}
             >
               <span>Products</span>
               <span className="cg-nav__count">{products.length}</span>
@@ -294,10 +371,7 @@ export function AdminApp() {
             <button
               type="button"
               className={`cg-nav__btn${tab === 'builderParts' ? ' is-active' : ''}`}
-              onClick={() => {
-                setTab('builderParts');
-                setMobileMenuOpen(false);
-              }}
+              onClick={() => switchTab('builderParts')}
             >
               <span>Builder parts</span>
               <span className="cg-nav__count">{builderParts.length}</span>
@@ -305,11 +379,53 @@ export function AdminApp() {
 
             <button
               type="button"
+              className={`cg-nav__btn${tab === 'offers' ? ' is-active' : ''}`}
+              onClick={() => switchTab('offers')}
+            >
+              <span>Offers</span>
+              <span className="cg-nav__count">{offers.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`cg-nav__btn${tab === 'banners' ? ' is-active' : ''}`}
+              onClick={() => switchTab('banners')}
+            >
+              <span>Banners</span>
+              <span className="cg-nav__count">{banners.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`cg-nav__btn${tab === 'introVideo' ? ' is-active' : ''}`}
+              onClick={() => switchTab('introVideo')}
+            >
+              <span>Intro Video</span>
+            </button>
+
+            <button
+              type="button"
+              className={`cg-nav__btn${tab === 'enquiries' ? ' is-active' : ''}`}
+              onClick={() => switchTab('enquiries')}
+            >
+              <span>Enquiries</span>
+              {newEnquiryCount > 0 && (
+                <span className="cg-nav__count cg-nav__count--alert">{newEnquiryCount}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`cg-nav__btn${tab === 'content' ? ' is-active' : ''}`}
+              onClick={() => switchTab('content')}
+            >
+              <span>Site content</span>
+            </button>
+
+            <button
+              type="button"
               className={`cg-nav__btn${tab === 'settings' ? ' is-active' : ''}`}
-              onClick={() => {
-                setTab('settings');
-                setMobileMenuOpen(false);
-              }}
+              onClick={() => switchTab('settings')}
             >
               <span>Settings</span>
             </button>
@@ -353,16 +469,23 @@ export function AdminApp() {
                 type="button"
                 className="cg-btn cg-btn--sm"
                 disabled={loadingCatalog}
-                onClick={() => void loadCatalog()}
+                onClick={() => void loadAllData()}
               >
                 {loadingCatalog ? 'Refreshing...' : 'Refresh'}
               </button>
               <button
                 type="button"
                 className="cg-btn cg-btn--sm cg-btn--primary"
-                onClick={() => openNewItem(tab === 'builderParts' ? 'builderParts' : 'products')}
+                onClick={handleTopPrimaryAdd}
               >
-                + Add {tab === 'builderParts' ? 'part' : 'product'}
+                + Add{' '}
+                {tab === 'builderParts'
+                  ? 'part'
+                  : tab === 'offers'
+                  ? 'offer'
+                  : tab === 'banners'
+                  ? 'banner'
+                  : 'product'}
               </button>
             </div>
           </header>
@@ -372,10 +495,17 @@ export function AdminApp() {
               <DashboardView
                 products={products}
                 builderParts={builderParts}
+                offersCount={offers.length}
+                banners={banners}
+                enquiries={enquiries}
                 loading={loadingCatalog}
                 error={catalogError}
-                onRetry={() => void loadCatalog()}
+                onRetry={() => void loadAllData()}
                 onAddProduct={() => openNewItem('products')}
+                onSelectEnquiry={(id) => {
+                  setPendingEnquiryId(id);
+                  setTab('enquiries');
+                }}
                 onNavigateTab={(next) => setTab(next)}
               />
             )}
@@ -386,7 +516,7 @@ export function AdminApp() {
                 items={products}
                 loading={loadingCatalog}
                 error={catalogError}
-                onRefresh={loadCatalog}
+                onRefresh={loadAllData}
                 onOpenNew={(cat) => openNewItem('products', cat)}
                 onOpenEdit={(item) => openEditItem('products', item)}
                 onDuplicate={(item) => openDuplicateItem('products', item)}
@@ -401,10 +531,72 @@ export function AdminApp() {
                 items={builderParts}
                 loading={loadingCatalog}
                 error={catalogError}
-                onRefresh={loadCatalog}
+                onRefresh={loadAllData}
                 onOpenNew={(cat) => openNewItem('builderParts', cat)}
                 onOpenEdit={(item) => openEditItem('builderParts', item)}
                 onDuplicate={(item) => openDuplicateItem('builderParts', item)}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'offers' && (
+              <OffersView
+                offers={offers}
+                loading={loadingCatalog}
+                error={catalogError}
+                cloudinaryConfig={cloudinaryConfig}
+                addTrigger={offerAddTrigger}
+                onRefresh={loadAllData}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'banners' && (
+              <BannersView
+                banners={banners}
+                loading={loadingCatalog}
+                error={catalogError}
+                cloudinaryConfig={cloudinaryConfig}
+                addTrigger={bannerAddTrigger}
+                onRefresh={loadAllData}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'introVideo' && (
+              <IntroVideoView
+                settings={siteSettings}
+                loading={loadingCatalog}
+                error={catalogError}
+                onRefresh={loadAllData}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'enquiries' && (
+              <EnquiriesView
+                enquiries={enquiries}
+                loading={loadingCatalog}
+                error={catalogError}
+                initialSelectedId={pendingEnquiryId}
+                onClearInitialSelected={() => setPendingEnquiryId(null)}
+                onRefresh={loadAllData}
+                onAskConfirm={handleAskConfirm}
+                onToast={addToast}
+              />
+            )}
+
+            {tab === 'content' && (
+              <SiteContentView
+                content={siteContent}
+                settings={siteSettings}
+                loading={loadingCatalog}
+                error={catalogError}
+                onRefresh={loadAllData}
                 onAskConfirm={handleAskConfirm}
                 onToast={addToast}
               />
@@ -415,7 +607,10 @@ export function AdminApp() {
                 currentAdmin={session.admin}
                 existingProductCount={products.length}
                 existingPartCount={builderParts.length}
-                onRefreshCatalog={loadCatalog}
+                existingOfferCount={offers.length}
+                settings={siteSettings}
+                contactContent={siteContent.contact}
+                onRefreshAll={loadAllData}
                 onAskConfirm={handleAskConfirm}
                 onToast={addToast}
               />
@@ -429,10 +624,11 @@ export function AdminApp() {
           initialItem={drawerState.item}
           isNew={drawerState.isNew}
           compatPools={compatPools}
+          cloudinaryConfig={cloudinaryConfig}
           onCloseRequest={handleCloseDrawer}
           onSaved={async (saved, wasNew) => {
             setDrawerState((s) => ({ ...s, open: false }));
-            await loadCatalog();
+            await loadAllData();
             addToast(`${wasNew ? 'Created' : 'Saved'} "${saved.name}".`);
           }}
         />

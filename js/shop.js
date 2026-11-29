@@ -35,7 +35,7 @@
     shown: PAGE_SIZE
   };
 
-  ui.mount('shop', 'Shop');
+  ui.mount('shop');
 
   /* ---------- Filtering ---------- */
   const popularity = p => (p.tags.includes('best') ? 2 : 0) + (p.tags.includes('hot') ? 1 : 0);
@@ -233,7 +233,12 @@
     $('#shop-sub').textContent = h[1];
     $('#shop-sub').hidden = !h[1];
     $('#crumb-here').textContent = h[0];
-    document.title = h[0] + ' | ' + PCS.config.name;
+    const hasFilter = Boolean(state.cat || state.group || state.use || state.q || state.wish || state.brands.length || state.min || state.max || state.sort !== 'popular');
+    if (typeof PCS.applySeo === 'function') {
+      PCS.applySeo('shop', hasFilter ? (h[0] + ' | ' + PCS.config.name) : undefined);
+    } else {
+      document.title = h[0] + ' | ' + PCS.config.name;
+    }
     $('#count').textContent = list.length + (list.length === 1 ? ' product' : ' products');
     $('#sort').innerHTML = Object.keys(SORTS).map(k => `<option value="${k}"${k === state.sort ? ' selected' : ''}>${SORTS[k]}</option>`).join('');
     const p = pills();
@@ -271,6 +276,11 @@
   if (PCS.onCatalogUpdate) {
     PCS.onCatalogUpdate(function () {
       drawFilters();
+      draw(false);
+    });
+  }
+  if (PCS.onSiteUpdate) {
+    PCS.onSiteUpdate(function () {
       draw(false);
     });
   }

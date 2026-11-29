@@ -1536,6 +1536,81 @@ dialog.picker::backdrop { background: rgba(11, 11, 13, 0.65); }
 }
 .offer-card:hover .offer-card__cta { gap: 0.5625rem; color: #8c6209; }
 
+/* ---------- Promotional Offer Banners (Home & Offers) ---------- */
+.promo-banners[hidden] {
+  display: none !important;
+}
+.promo-banners--home {
+  padding: 1.75rem 0 0;
+}
+.promo-banners--offers {
+  padding: 1.5rem 0 0.25rem;
+}
+.promo-banners__slider {
+  position: relative;
+  width: 100%;
+}
+.promo-banners__frame,
+.promo-banners__viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-lg, 1rem);
+  border: 1px solid var(--border);
+  background: var(--tile-dark);
+  box-shadow: var(--card-shadow);
+}
+.promo-banners__track {
+  display: flex;
+  width: 100%;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.promo-banners__slide {
+  flex: 0 0 100%;
+  min-width: 100%;
+}
+.promo-banners__link,
+.promo-banners__picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 5;
+  overflow: hidden;
+  background: var(--tile-dark);
+}
+.promo-banners__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.promo-banners__dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding-top: 0.75rem;
+}
+.promo-banners__dot {
+  position: relative;
+  width: 0.55rem;
+  height: 0.55rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.promo-banners__dot::after {
+  content: "";
+  position: absolute;
+  inset: -0.65rem -0.35rem;
+}
+.promo-banners__dot.is-active {
+  width: 1.5rem;
+  background: var(--amber);
+}
+
 @media (max-width: 1024px) {
   .offers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1565,6 +1640,10 @@ dialog.picker::backdrop { background: rgba(11, 11, 13, 0.65); }
 @media (max-width: 768px) {
   .announce__advisor { display: none; }
   .hdr-advisor-wrap { display: inline-flex; }
+  .promo-banners__link,
+  .promo-banners__picture {
+    aspect-ratio: 1 / 1;
+  }
 }
 
 @media (max-width: 760px) {

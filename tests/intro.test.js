@@ -85,3 +85,44 @@ test('buildThumbnailUrls generates maxresdefault and hqdefault URLs for video ID
   assert.equal(urls.maxres, 'https://img.youtube.com/vi/FoTHBvSVRA4/maxresdefault.jpg');
   assert.equal(urls.hq, 'https://img.youtube.com/vi/FoTHBvSVRA4/hqdefault.jpg');
 });
+
+test('shouldShowIntro stays hidden whenever introVideoEnabled is false even with ?intro=1', () => {
+  const { introLogic } = loadIntroWithConfig();
+  const origin = 'http://localhost:3000';
+  assert.equal(introLogic.shouldShowIntro({ enabled: false, search: '', referrer: '', origin }), false);
+  assert.equal(introLogic.shouldShowIntro({ enabled: false, search: '?intro=1', referrer: '', origin }), false);
+});
+
+test('video-config reads introVideoEnabled and previewStartSeconds from fresh cache', () => {
+  const cachedPayload = JSON.stringify({
+    fetchedAt: Date.now(),
+    settings: {
+      introVideoEnabled: false,
+      youtubeUrl: 'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      previewStartSeconds: 12,
+      previewSeconds: 35,
+      showOncePerSession: false
+    }
+  });
+  const ctx = {
+    console,
+    URL,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+    localStorage: {
+      getItem(k) {
+        return k === 'cg.site.cache.v1' ? cachedPayload : null;
+      }
+    }
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'video-config.js'), 'utf8'), ctx);
+  assert.equal(ctx.PCS.videoConfig.ENABLED, false);
+  assert.equal(ctx.PCS.videoConfig.YOUTUBE_ID, 'dQw4w9WgXcQ');
+  assert.equal(ctx.PCS.videoConfig.PREVIEW_START_SECONDS, 12);
+  assert.equal(ctx.PCS.videoConfig.PREVIEW_SECONDS, 35);
+  assert.equal(ctx.PCS.videoConfig.SHOW_ONCE_PER_SESSION, false);
+});
+

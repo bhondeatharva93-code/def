@@ -68,7 +68,7 @@
   var icon = PCS.icon;
   var store = PCS.store;
 
-  ui.mount('track', 'Track Order');
+  ui.mount('track');
 
   var container = $('#track-root');
   if (!container) return;

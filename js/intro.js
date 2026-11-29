@@ -13,6 +13,7 @@
   var YOUTUBE_API_SRC = 'https://www.youtube.com/iframe_api';
 
   var DEFAULT_CFG = {
+    ENABLED: true,
     YOUTUBE_URL: 'https://www.youtube.com/watch?v=FoTHBvSVRA4',
     YOUTUBE_ID: 'FoTHBvSVRA4',
     PREVIEW_START_SECONDS: 0,
@@ -27,6 +28,7 @@
     var preview = Number(src.PREVIEW_SECONDS);
     var maxW = Number(src.PLAYER_MAX_WIDTH);
     return {
+      ENABLED: src.ENABLED !== undefined ? Boolean(src.ENABLED) : DEFAULT_CFG.ENABLED,
       YOUTUBE_URL: src.YOUTUBE_URL || DEFAULT_CFG.YOUTUBE_URL,
       YOUTUBE_ID: src.YOUTUBE_ID || DEFAULT_CFG.YOUTUBE_ID,
       PREVIEW_START_SECONDS: isFinite(start) && start >= 0 ? start : DEFAULT_CFG.PREVIEW_START_SECONDS,
@@ -37,6 +39,7 @@
   }
 
   function shouldShowIntro(opts) {
+    var enabled = opts && opts.enabled !== undefined ? Boolean(opts.enabled) : true;
     var search = (opts && opts.search) || '';
     var referrer = (opts && opts.referrer) || '';
     var origin = (opts && opts.origin) || '';
@@ -44,6 +47,7 @@
     var showOnce = opts && opts.showOnce !== undefined ? Boolean(opts.showOnce) : true;
     var reducedMotion = Boolean(opts && opts.reducedMotion);
 
+    if (!enabled) return false;
     if (reducedMotion) return false;
 
     try {
@@ -132,6 +136,7 @@
   }
 
   var show = shouldShowIntro({
+    enabled: cfg.ENABLED,
     search: root.location ? root.location.search : '',
     referrer: document.referrer || '',
     origin: root.location ? root.location.origin : '',
@@ -157,15 +162,44 @@
   var skipBtn = document.getElementById('intro-skip');
   var muteBtn = document.getElementById('intro-mute');
   var progressFill = document.getElementById('intro-progress');
+  var activeVideoId = cfg.YOUTUBE_ID;
 
   if (popup) {
     popup.style.setProperty('--video-max-w', cfg.PLAYER_MAX_WIDTH + 'px');
   }
 
   /* Sync configured YouTube URL across all links */
-  [coverEl, watchEl, fallbackPlayEl].forEach(function (link) {
-    if (link) link.href = cfg.YOUTUBE_URL;
-  });
+  function syncIntroLinks(url) {
+    [coverEl, watchEl, fallbackPlayEl].forEach(function (link) {
+      if (link && url) link.href = url;
+    });
+  }
+  syncIntroLinks(cfg.YOUTUBE_URL);
+
+  if (root.PCS && typeof root.PCS.onSiteUpdate === 'function') {
+    root.PCS.onSiteUpdate(function () {
+      var prevVideoId = activeVideoId;
+      cfg = getConfig();
+      if (!cfg.ENABLED) {
+        dismissIntro();
+        return;
+      }
+      previewDurationMs = cfg.PREVIEW_SECONDS * 1000;
+      syncIntroLinks(cfg.YOUTUBE_URL);
+      if (cfg.YOUTUBE_ID !== prevVideoId) {
+        activeVideoId = cfg.YOUTUBE_ID;
+        if (player && typeof player.loadVideoById === 'function' && !finished && !inFallback) {
+          try {
+            player.loadVideoById({
+              videoId: cfg.YOUTUBE_ID,
+              startSeconds: cfg.PREVIEW_START_SECONDS,
+              endSeconds: cfg.PREVIEW_START_SECONDS + cfg.PREVIEW_SECONDS
+            });
+          } catch (_e) {}
+        }
+      }
+    });
+  }
 
   var previousFocus = null;
   try {

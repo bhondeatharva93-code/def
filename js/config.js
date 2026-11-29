@@ -19,12 +19,12 @@ PCS.config = {
   name: 'Computer Galaxy',
   tagline: 'Gaming, editing, trading and office PCs, built and delivered.',
 
-  phone: '+91 90000 00000',
+  phone: '+91 7014443922',
   phoneTel: '+' + WHATSAPP_NUMBER,
   whatsapp: WHATSAPP_NUMBER,
-  email: 'hello@yourbrand.example',
-  address: ['12 Example Road, Sample Nagar', 'Your City, Your State 000000'],
-  mapsUrl: 'https://maps.google.com/',
+  email: 'computergalaxysirohi@gmail.com',
+  address: ['Shop No. 26–33, Iskon Plaza, Near Weblink Computer', 'Sirohi – 307001, Rajasthan, India'],
+  mapsUrl: 'https://www.google.com/maps?q=Iskon%20Plaza%2C%20Near%20Weblink%20Computer%2C%20Sirohi%20307001%2C%20Rajasthan%2C%20India',
   hours: 'Every day, 10 AM to 6 PM',
 
   social: [

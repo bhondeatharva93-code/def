@@ -104,17 +104,21 @@
   <script src="/js/assistant-brain.js"></script>
   <script src="/js/assistant.js"></script>
   <script>
-    PCS.ui.mount('policies', 'Policies');
+    PCS.ui.mount('policies');
 
-    /* Fill the numbers and contact details from js/config.js so they never go out of date. */
+    /* Fill the numbers and contact details from js/config.js and live settings. */
     (function (PCS) {
-      var cfg = PCS.config, values = {
-        name: cfg.name, phone: cfg.phone, email: cfg.email,
-        freeAbove: PCS.util.money(cfg.shipping.freeAbove),
-        flat: PCS.util.money(cfg.shipping.flat),
-        gst: cfg.gstPercent + '%'
-      };
-      PCS.util.$$('[data-cfg]').forEach(function (n) { n.textContent = values[n.dataset.cfg]; });
+      function syncPoliciesCfg() {
+        var cfg = PCS.config, values = {
+          name: cfg.name, phone: cfg.phone, email: cfg.email,
+          freeAbove: PCS.util.money(cfg.shipping.freeAbove),
+          flat: PCS.util.money(cfg.shipping.flat),
+          gst: cfg.gstPercent + '%'
+        };
+        PCS.util.$$('[data-cfg]').forEach(function (n) { n.textContent = values[n.dataset.cfg]; });
+      }
+      syncPoliciesCfg();
+      if (PCS.onSiteUpdate) PCS.onSiteUpdate(syncPoliciesCfg);
     })(window.PCS);
   </script>
 </body>

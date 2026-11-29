@@ -153,6 +153,266 @@ service cloud.firestore {
         ]);
     }
 
+    function isValidOffer(data, offerId) {
+      return data.keys().hasAll(['id', 'title', 'href', 'img', 'objectPosition', 'alt', 'icon', 'visible', 'order']) &&
+        data.keys().hasOnly(['id', 'title', 'href', 'img', 'objectPosition', 'alt', 'icon', 'visible', 'order', 'createdAt', 'updatedAt']) &&
+        data.id == offerId &&
+        isValidId(data.id) &&
+        isStr(data.title, 1, 200) &&
+        isStr(data.href, 1, 500) &&
+        isStr(data.img, 0, 1999) &&
+        isStr(data.objectPosition, 1, 40) &&
+        isStr(data.alt, 0, 300) &&
+        isStr(data.icon, 1, 40) &&
+        data.visible is bool &&
+        isNum(data.order, -1000, 10000) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidDateStrOrEmpty(val) {
+      return val is string && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidBanner(data, bannerId) {
+      return data.keys().hasAll([
+          'id', 'title', 'alt', 'desktopImg', 'mobileImg', 'href',
+          'showOnHome', 'showOnOffersPage', 'startDate', 'endDate', 'enabled', 'order'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'alt', 'desktopImg', 'mobileImg', 'href',
+          'showOnHome', 'showOnOffersPage', 'startDate', 'endDate', 'enabled', 'order',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == bannerId &&
+        isValidId(data.id) &&
+        isStr(data.title, 1, 200) &&
+        isStr(data.alt, 0, 300) &&
+        isStr(data.desktopImg, 1, 1999) &&
+        isStr(data.mobileImg, 0, 1999) &&
+        isStr(data.href, 1, 500) &&
+        data.showOnHome is bool &&
+        data.showOnOffersPage is bool &&
+        isValidDateStrOrEmpty(data.startDate) &&
+        isValidDateStrOrEmpty(data.endDate) &&
+        (data.startDate == '' || data.endDate == '' || data.endDate > data.startDate) &&
+        data.enabled is bool &&
+        isNum(data.order, -1000, 10000) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPublicEnquiry(data) {
+      return data.keys().hasAll(['name', 'mobile', 'source', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'name', 'mobile', 'email', 'cityState', 'pinCode',
+          'pcConfig', 'budget', 'message', 'source', 'status', 'createdAt'
+        ]) &&
+        isStr(data.name, 1, 200) &&
+        data.mobile is string &&
+        data.mobile.matches('^[6-9][0-9]{9}$') &&
+        (!('email' in data) || isStr(data.email, 0, 1999)) &&
+        (!('cityState' in data) || isStr(data.cityState, 0, 1999)) &&
+        (!('pinCode' in data) || isStr(data.pinCode, 0, 1999)) &&
+        (!('pcConfig' in data) || isStr(data.pcConfig, 0, 1999)) &&
+        (!('budget' in data) || isStr(data.budget, 0, 1999)) &&
+        (!('message' in data) || isStr(data.message, 0, 1999)) &&
+        data.source == 'contact form' &&
+        data.status == 'new' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidEnquiryAdminUpdate(data) {
+      return data.keys().hasAll(['name', 'mobile', 'source', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'name', 'mobile', 'email', 'cityState', 'pinCode',
+          'pcConfig', 'budget', 'message', 'source', 'status', 'note',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isStr(data.name, 1, 200) &&
+        data.mobile is string &&
+        data.mobile.matches('^[6-9][0-9]{9}$') &&
+        (!('email' in data) || isStr(data.email, 0, 1999)) &&
+        (!('cityState' in data) || isStr(data.cityState, 0, 1999)) &&
+        (!('pinCode' in data) || isStr(data.pinCode, 0, 1999)) &&
+        (!('pcConfig' in data) || isStr(data.pcConfig, 0, 1999)) &&
+        (!('budget' in data) || isStr(data.budget, 0, 1999)) &&
+        (!('message' in data) || isStr(data.message, 0, 1999)) &&
+        isStr(data.source, 1, 60) &&
+        data.status in ['new', 'contacted', 'quoted', 'closed'] &&
+        (!('note' in data) || isStr(data.note, 0, 1999)) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidContentHome(data) {
+      return data.keys().hasAll([
+          'announcementBar', 'heroEyebrow', 'heroTitle', 'heroSubtitle',
+          'heroPrimaryCta', 'heroSecondaryCta', 'finderEyebrow', 'finderTitle',
+          'finderDescription', 'finderPrimaryCta', 'finderSecondaryCta',
+          'finderProofPoints', 'categoriesEyebrow', 'categoriesTitle',
+          'categoriesLinkText', 'bestEyebrow', 'bestTitle', 'bestSubtitle',
+          'dealsEyebrow', 'dealsTitle', 'dealsSubtitle', 'dealsLinkText',
+          'builderEyebrow', 'builderTitle', 'builderDescription',
+          'builderPrimaryCta', 'builderSecondaryCta', 'specialitiesEyebrow',
+          'specialitiesTitle', 'specialitiesDescription', 'specialities',
+          'emiEyebrow', 'emiTitle', 'emiSubtitle', 'stepsEyebrow',
+          'stepsTitle', 'steps', 'brandsEyebrow', 'brandsTitle',
+          'recentEyebrow', 'recentTitle', 'faqEyebrow', 'faqTitle',
+          'faqSubtitle', 'faqClosingPrefix', 'faqClosingWaText',
+          'faqClosingContactText', 'faq', 'ctaEyebrow', 'ctaTitle',
+          'ctaDescription', 'ctaPrimaryText', 'ctaSecondaryText'
+        ]) &&
+        data.keys().hasOnly([
+          'announcementBar', 'heroEyebrow', 'heroTitle', 'heroSubtitle',
+          'heroPrimaryCta', 'heroSecondaryCta', 'finderEyebrow', 'finderTitle',
+          'finderDescription', 'finderPrimaryCta', 'finderSecondaryCta',
+          'finderProofPoints', 'categoriesEyebrow', 'categoriesTitle',
+          'categoriesLinkText', 'bestEyebrow', 'bestTitle', 'bestSubtitle',
+          'dealsEyebrow', 'dealsTitle', 'dealsSubtitle', 'dealsLinkText',
+          'builderEyebrow', 'builderTitle', 'builderDescription',
+          'builderPrimaryCta', 'builderSecondaryCta', 'specialitiesEyebrow',
+          'specialitiesTitle', 'specialitiesDescription', 'specialities',
+          'emiEyebrow', 'emiTitle', 'emiSubtitle', 'stepsEyebrow',
+          'stepsTitle', 'steps', 'brandsEyebrow', 'brandsTitle',
+          'recentEyebrow', 'recentTitle', 'faqEyebrow', 'faqTitle',
+          'faqSubtitle', 'faqClosingPrefix', 'faqClosingWaText',
+          'faqClosingContactText', 'faq', 'ctaEyebrow', 'ctaTitle',
+          'ctaDescription', 'ctaPrimaryText', 'ctaSecondaryText', 'updatedAt'
+        ]) &&
+        isStr(data.announcementBar, 1, 400) &&
+        isStr(data.heroEyebrow, 1, 200) &&
+        isStr(data.heroTitle, 1, 240) &&
+        isStr(data.heroSubtitle, 1, 800) &&
+        isBoundedList(data.finderProofPoints, 6, 160) &&
+        data.specialities is list && data.specialities.size() >= 1 && data.specialities.size() <= 20 &&
+        data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
+        data.faq is list && data.faq.size() >= 1 && data.faq.size() <= 20 &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidContentAbout(data) {
+      return data.keys().hasAll([
+          'eyebrow', 'heading', 'intro', 'storyParagraphs',
+          'highlight1Title', 'highlight1Text', 'highlight2Title', 'highlight2Text',
+          'highlight3Badge', 'highlight3Title', 'highlight3Text',
+          'visionTitle', 'visionText', 'missionTitle', 'missionText',
+          'coreValuesEyebrow', 'coreValuesTitle', 'coreValues',
+          'testSheetTitle', 'testSheetMeta', 'visitEyebrow', 'visitSuffix'
+        ]) &&
+        data.keys().hasOnly([
+          'eyebrow', 'heading', 'intro', 'storyParagraphs',
+          'highlight1Title', 'highlight1Text', 'highlight2Title', 'highlight2Text',
+          'highlight3Badge', 'highlight3Title', 'highlight3Text',
+          'visionTitle', 'visionText', 'missionTitle', 'missionText',
+          'coreValuesEyebrow', 'coreValuesTitle', 'coreValues',
+          'testSheetTitle', 'testSheetMeta', 'visitEyebrow', 'visitSuffix', 'updatedAt'
+        ]) &&
+        isStr(data.eyebrow, 1, 120) &&
+        isStr(data.heading, 1, 200) &&
+        isStr(data.intro, 1, 800) &&
+        isBoundedList(data.storyParagraphs, 15, 1200) &&
+        isStr(data.visionTitle, 1, 120) &&
+        isStr(data.visionText, 1, 1200) &&
+        isStr(data.missionTitle, 1, 120) &&
+        isStr(data.missionText, 1, 1200) &&
+        data.coreValues is list && data.coreValues.size() >= 1 && data.coreValues.size() <= 20 &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidContentContact(data) {
+      return data.keys().hasAll([
+          'eyebrow', 'heading', 'intro', 'businessName',
+          'registrationLine', 'owner', 'gstin', 'addressTitle',
+          'addressLines', 'phonesTitle', 'phones', 'emailTitle',
+          'email', 'deliveryLine', 'socialHandle', 'formTitle', 'formNote'
+        ]) &&
+        data.keys().hasOnly([
+          'eyebrow', 'heading', 'intro', 'businessName',
+          'registrationLine', 'owner', 'gstin', 'addressTitle',
+          'addressLines', 'phonesTitle', 'phones', 'emailTitle',
+          'email', 'deliveryLine', 'socialHandle', 'formTitle', 'formNote', 'updatedAt'
+        ]) &&
+        isStr(data.eyebrow, 1, 120) &&
+        isStr(data.heading, 1, 200) &&
+        isStr(data.intro, 1, 800) &&
+        isStr(data.businessName, 1, 160) &&
+        isStr(data.owner, 1, 160) &&
+        isStr(data.gstin, 1, 100) &&
+        isBoundedList(data.addressLines, 8, 200) &&
+        isBoundedList(data.phones, 10, 40) &&
+        isStr(data.email, 3, 254) &&
+        isStr(data.deliveryLine, 1, 200) &&
+        isStr(data.socialHandle, 1, 200) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidContentOffers(data) {
+      return data.keys().hasAll([
+          'eyebrow', 'heading', 'intro', 'closingLine',
+          'closingPrimaryCta', 'closingSecondaryCta'
+        ]) &&
+        data.keys().hasOnly([
+          'eyebrow', 'heading', 'intro', 'closingLine',
+          'closingPrimaryCta', 'closingSecondaryCta', 'updatedAt'
+        ]) &&
+        isStr(data.eyebrow, 1, 120) &&
+        isStr(data.heading, 1, 200) &&
+        isStr(data.intro, 1, 800) &&
+        isStr(data.closingLine, 1, 240) &&
+        isStr(data.closingPrimaryCta, 1, 80) &&
+        isStr(data.closingSecondaryCta, 1, 80) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidContentDoc(pageId, data) {
+      return (pageId == 'home' && isValidContentHome(data)) ||
+        (pageId == 'about' && isValidContentAbout(data)) ||
+        (pageId == 'contact' && isValidContentContact(data)) ||
+        (pageId == 'offers' && isValidContentOffers(data));
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'tagline', 'whatsappNumber', 'phones', 'email', 'hours',
+          'footerAddressLines', 'mapsQuery', 'mapsEmbedUrl', 'youtubeUrl',
+          'previewStartSeconds', 'previewSeconds', 'showOncePerSession',
+          'introVideoEnabled', 'cloudinaryCloudName',
+          'cloudinaryUploadPreset', 'seo'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName', 'tagline', 'whatsappNumber', 'phones', 'email', 'hours',
+          'footerAddressLines', 'mapsQuery', 'mapsEmbedUrl', 'youtubeUrl',
+          'previewStartSeconds', 'previewSeconds', 'showOncePerSession',
+          'introVideoEnabled', 'cloudinaryCloudName',
+          'cloudinaryUploadPreset', 'seo', 'updatedAt'
+        ]) &&
+        isStr(data.brandName, 1, 120) &&
+        isStr(data.tagline, 1, 300) &&
+        data.whatsappNumber is string &&
+        data.whatsappNumber.matches('^[0-9]{10,15}$') &&
+        isBoundedList(data.phones, 10, 40) &&
+        isStr(data.email, 3, 254) &&
+        isStr(data.hours, 1, 120) &&
+        isBoundedList(data.footerAddressLines, 6, 200) &&
+        isStr(data.mapsQuery, 1, 500) &&
+        isStr(data.mapsEmbedUrl, 0, 1999) &&
+        isStr(data.youtubeUrl, 1, 500) &&
+        isNum(data.previewStartSeconds, 0, 36000) &&
+        isNum(data.previewSeconds, 5, 60) &&
+        data.showOncePerSession is bool &&
+        data.introVideoEnabled is bool &&
+        isStr(data.cloudinaryCloudName, 0, 120) &&
+        isStr(data.cloudinaryUploadPreset, 0, 120) &&
+        data.seo is map &&
+        data.seo.keys().size() <= 15 &&
+        data.seo.keys().hasOnly([
+          'home', 'shop', 'offers', 'build', 'videos',
+          'track', 'about', 'contact', 'product', 'cart', 'policies'
+        ]) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     function isValidAdmin(data, adminEmail) {
       return data.keys().hasAll(['email', 'role']) &&
         data.keys().hasOnly(['email', 'role', 'displayName', 'addedBy', 'createdAt', 'updatedAt']) &&
@@ -228,6 +488,124 @@ service cloud.firestore {
         isVerifiedAdmin();
 
       allow delete: if isValidId(partId) && isVerifiedAdmin();
+    }
+
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+
+      allow create: if isValidId(offerId) &&
+        isValidOffer(incoming(), offerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if isValidId(offerId) &&
+        isValidOffer(incoming(), offerId) &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['visible', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'href', 'img', 'objectPosition', 'alt', 'icon', 'visible', 'order', 'updatedAt'
+          ])
+        ) &&
+        isVerifiedAdmin();
+
+      allow delete: if isValidId(offerId) && isVerifiedAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId);
+      allow list: if true;
+
+      allow create: if isValidId(bannerId) &&
+        isValidBanner(incoming(), bannerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if isValidId(bannerId) &&
+        isValidBanner(incoming(), bannerId) &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'alt', 'desktopImg', 'mobileImg', 'href',
+            'showOnHome', 'showOnOffersPage', 'startDate', 'endDate',
+            'enabled', 'order', 'updatedAt'
+          ])
+        ) &&
+        isVerifiedAdmin();
+
+      allow delete: if isValidId(bannerId) && isVerifiedAdmin();
+    }
+
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isVerifiedAdmin();
+      allow list: if isVerifiedAdmin();
+
+      allow create: if isValidId(enquiryId) &&
+        isValidPublicEnquiry(incoming());
+
+      allow update: if isValidId(enquiryId) &&
+        isValidEnquiryAdminUpdate(incoming()) &&
+        incoming().name == existing().name &&
+        incoming().mobile == existing().mobile &&
+        incoming().source == existing().source &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']) &&
+        isVerifiedAdmin();
+
+      allow delete: if isValidId(enquiryId) && isVerifiedAdmin();
+    }
+
+    match /content/{pageId} {
+      allow get: if pageId in ['home', 'about', 'contact', 'offers'];
+      allow list: if true;
+
+      allow create: if pageId in ['home', 'about', 'contact', 'offers'] &&
+        isValidContentDoc(pageId, incoming()) &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if pageId in ['home', 'about', 'contact', 'offers'] &&
+        isValidContentDoc(pageId, incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(incoming().keys()) &&
+        isVerifiedAdmin();
+
+      allow delete: if pageId in ['home', 'about', 'contact', 'offers'] && isVerifiedAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'site';
+      allow list: if true;
+
+      allow create: if settingId == 'site' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if settingId == 'site' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'tagline', 'whatsappNumber', 'phones', 'email', 'hours',
+          'footerAddressLines', 'mapsQuery', 'mapsEmbedUrl', 'youtubeUrl',
+          'previewStartSeconds', 'previewSeconds', 'showOncePerSession',
+          'introVideoEnabled', 'cloudinaryCloudName',
+          'cloudinaryUploadPreset', 'seo', 'updatedAt'
+        ]) &&
+        isVerifiedAdmin();
+
+      allow delete: if settingId == 'site' && isVerifiedAdmin();
     }
 
     match /admins/{adminEmail} {
