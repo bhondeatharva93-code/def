@@ -253,6 +253,34 @@ export function CatalogItemDrawer({
     });
   }, [draft, specsText]);
 
+  const effectiveCategories = useMemo(
+    () =>
+      ensureBuiltinOtherCategory(
+        Array.isArray(categories) && categories.length ? categories : DEFAULT_CATEGORIES
+      ),
+    [categories]
+  );
+
+  const topCategories = useMemo(
+    () => getTopLevelCategories(effectiveCategories, false),
+    [effectiveCategories]
+  );
+
+  const validCategorySlugs = useMemo(
+    () => new Set(topCategories.map((c) => c.slug)),
+    [topCategories]
+  );
+
+  const catNameBySlug = useMemo(
+    () => Object.fromEntries(topCategories.map((c) => [c.slug, c.name])),
+    [topCategories]
+  );
+
+  const parentSubcategories = useMemo(
+    () => getSubcategoriesForParent(effectiveCategories, draft.cat, false),
+    [effectiveCategories, draft.cat]
+  );
+
   if (!open) return null;
 
   const updateDraft = (patch: Partial<CatalogItem>) => {
@@ -277,31 +305,6 @@ export function CatalogItemDrawer({
     updateDraft({ tags: next });
   };
 
-  const effectiveCategories = useMemo(
-    () => ensureBuiltinOtherCategory(categories && categories.length ? categories : DEFAULT_CATEGORIES),
-    [categories]
-  );
-
-  const topCategories = useMemo(
-    () => getTopLevelCategories(effectiveCategories, false),
-    [effectiveCategories]
-  );
-
-  const validCategorySlugs = useMemo(
-    () => new Set(topCategories.map((c) => c.slug)),
-    [topCategories]
-  );
-
-  const catNameBySlug = useMemo(
-    () => Object.fromEntries(topCategories.map((c) => [c.slug, c.name])),
-    [topCategories]
-  );
-
-  const parentSubcategories = useMemo(
-    () => getSubcategoriesForParent(effectiveCategories, draft.cat, false),
-    [effectiveCategories, draft.cat]
-  );
-
   const showCompat = mode === 'builderParts' || isBuilderSlotCategory(draft.cat);
   const discountPct = calcDiscountPct(previewItem.price, previewItem.mrp);
   const monthlyEmi = calcEmi(previewItem.price, 12, 0);
@@ -323,7 +326,11 @@ export function CatalogItemDrawer({
       mrp: draft.mrp > 0 ? draft.mrp : draft.price,
     });
 
-    const validation = validateCatalogItem(candidate, mode, validCategorySlugs);
+    const allowedSlugs = new Set(validCategorySlugs);
+    if (!isNew && initialItem?.cat) {
+      allowedSlugs.add(initialItem.cat);
+    }
+    const validation = validateCatalogItem(candidate, mode, allowedSlugs);
     if (Object.keys(validation).length) {
       setErrors(validation);
       return;
@@ -583,7 +590,7 @@ export function CatalogItemDrawer({
               <div className="cg-field cg-field--full">
                 <div className="cg-panel" style={{ padding: '1rem', background: '#fffcf5' }}>
                   <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>
-                    PC Builder Compatibility Fields ({CAT_BY_ID[draft.cat]?.label || draft.cat})
+                    PC Builder Compatibility Fields ({catNameBySlug[draft.cat] || CAT_BY_ID[draft.cat]?.label || draft.cat})
                   </h3>
                   <div className="cg-form-grid">
                     {draft.cat === 'cpu' && (
@@ -792,7 +799,9 @@ export function CatalogItemDrawer({
           <aside className="cg-preview-box" aria-label="Live product preview">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Live Card Preview</strong>
-              <span className="cg-badge cg-badge--muted">{CAT_BY_ID[previewItem.cat]?.label || previewItem.cat}</span>
+              <span className="cg-badge cg-badge--muted">
+                {catNameBySlug[previewItem.cat] || CAT_BY_ID[previewItem.cat]?.label || previewItem.cat || 'Other'}
+              </span>
             </div>
 
             <div className="cg-preview-card-wrap">

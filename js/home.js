@@ -158,7 +158,7 @@
   }
 
   /* ---------- Best sellers (scroll-snap carousel + tabs) ---------- */
-  const groupOf = p => (PCS.catById[p.cat] && PCS.catById[p.cat].group) || '';
+  const groupOf = p => (PCS.catById && PCS.catById[p.cat] && PCS.catById[p.cat].group) || '';
   const TABS = [
     { id: 'gaming', label: 'Gaming PCs', pick: p => p.cat === 'prebuilt' && p.use === 'gaming' },
     { id: 'editing', label: 'Editing PCs', pick: p => p.cat === 'prebuilt' && p.use === 'editing' },
